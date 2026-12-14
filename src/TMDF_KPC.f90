@@ -1,5 +1,5 @@
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-!            arTeMiDe 3.00
+!            arTeMiDe 3.06
 !
 !    Evaluation of the convolution integral for DY TMD cross-section with KPC
 !
@@ -8,6 +8,7 @@
 !    ver 3.0: created (AV, 07.09.2023)
 !    ver 3.03: optimization of integration algorithms (Sara&Oscar, 14.01.2026)
 !    ver 3.04: fixing various issues (AV, 26.06.2026)
+!    ver 3.06: Update to use of side=1,2 in TMDpairs (AV: 14.12.2026)
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 module TMDF_KPC
 use aTMDe_Numerics
@@ -352,6 +353,8 @@ function KPC_DYconv(Q2,qT_in,x1,x2,mu,proc1)
     real(dp)::tau2,deltaT,qT
     real(dp) :: delta,rho,atan_rho
 
+    if(.not.started) error stop ErrorString('KPC_DYconv is called but TMDF_KPC is not initialized.',moduleName)
+
     !!!!! elementary checks
     if(x1>=1d0 .or. x2>=1d0) then
         KPC_DYconv=0d0
@@ -592,6 +595,8 @@ function KPC_SIDISconv(Q2, qT_in, x1, z1, vareps, mu, proc1)
     real(dp) :: tau2, dT, qT, x
 
     real(dp) :: d,a,atan_a
+
+    if(.not.started) error stop ErrorString('KPC_SIDISconv is called but TMDF_KPC is not initialized.',moduleName)
 
     if(qT_in < qTMIN) then
         qT = qTMIN

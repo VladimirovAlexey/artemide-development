@@ -23,7 +23,7 @@ private
 character(len=6),parameter :: moduleName="ktGrid"
 
 
-!!!!!! The object of optimal-TMD grid --------
+!!!!!! The object for TMD  grid in (x,kT,Q) --------
 type, public :: ktGrid
   private
     !!!!indicator that grid is ready to use.
@@ -31,6 +31,8 @@ type, public :: ktGrid
     !!!!!! this parameters needed for generation of messages
     character(:), allocatable::parentName
     integer::outputLevel
+    !!!! the counter of the grid version, needed to cross-compare with children grids
+    integer,public::version=0
 
     !!!!---------- Variables about the grid in k-space
     !!!! kRanges are the list of values of subgrids for kT
@@ -83,6 +85,34 @@ type, public :: ktGrid
 contains
   procedure,public::MakeGrid =>ktGrid_MakeGrid
   procedure,public::Extract  =>ExtractFromGrid
+  procedure,public::CreateFixedQsubGrid  =>CreateFixedQsubGrid_internal
+end type
+
+!!!!!! The object for TMD grid in (x,kT) at fixed Q and h --------
+!!!!!! this object is supposed to be extracted from the kTGrid,
+!!!!!! and is needed to speed up repeated compuations at fixed Q (e.g. integrals)
+!!!!!! most part of it fields are references to the parent grid
+type, public :: ktGrid_fixedQ
+  private
+    !!!! the counter of the grid version, needed to cross-compare with parent grid
+    integer,public::version=-1
+    !!!!indicator that grid is ready to use.
+    logical,public::gridReady=.false.
+    !!!!!! this is the point to the main grid
+    type(ktGrid), pointer :: parentPointer => null()
+    !!!! The value of Q at this grid is made
+    real(dp),public::Q
+    !!!! The list of h's at which this grid is made
+    !!!! it is a list such that a grid is summed from hadrons of this list
+    integer,allocatable,public::hList(:)
+
+    !!!!--------- MAIN GRID VARIABLE
+    !!!! (subX,nodeX,subK,nodeK,f)
+    real(dp),allocatable::mainGRID(:,:,:,:,:)
+
+contains
+  procedure,public::Extract  =>ExtractFromGrid_fixedQ
+  procedure,public::Update   =>Update_fixedQ
 end type
 
 interface ktGrid
@@ -314,6 +344,7 @@ else
 end if
 end if
 
+this%version=this%version+1
 this%gridReady=.true.
 
 end subroutine ktGrid_MakeGrid
@@ -612,5 +643,223 @@ end if
 ExtractFromGrid=ExtractFromGrid/x/kTOdiv**2
 
 end function ExtractFromGrid
+
+!!!! The function which creates an object for smaller grid.
+!!!! It is semi-empty, i.e. does not have specific grid, but has all technical fields created.
+!!!! Flagged as non-ready
+function CreateFixedQsubGrid_internal(this) result(subGrid)
+class(ktGrid),intent(in),target::this
+type(ktGrid_fixedQ):: subGrid
+
+subGrid%Q=0.d0
+subGrid%hList=[0]
+subGrid%parentPointer => this
+allocate(subGrid%mainGRID(1:this%numXsubgrids,0:this%xGridSize, 1:this%numKsubgrids,0:this%kGridSize,-5:5))
+
+subGrid%gridReady=.false.
+end function CreateFixedQsubGrid_internal
+
+!!!! Updates the grid to a given value of Q and h
+!!!! the h is a list of hadrons to sum into the sub-grid (it is used by the FF routines)
+subroutine Update_fixedQ(this,Q,hList)
+class(ktGrid_fixedQ), intent(inout)::this
+real(dp),intent(in)::Q
+integer,intent(in)::hList(:)
+
+integer::nQ,k
+real(dp),dimension(1:4)::deltaTQ
+logical::isNodeExact
+
+if(.not.associated(this%parentPointer)) error stop ErrorString(&
+    'Update is called for a subgrid not created properly',moduleName)
+
+associate(P => this%parentPointer)
+
+if(.not.P%gridReady) error stop ErrorString('Grid for making subgrid is not ready.',P%parentName,moduleName)
+
+if(size(hList)<1) error stop ErrorString('the list of hadrons for the subgrid is empty',P%parentName,moduleName)
+!!! checking exeptions
+do k=1,size(hList)
+ if(hList(k)<1 .or. hList(k)>P%numH) error stop ErrorString(&
+      'the hadron '//numToStr(hList(k))//' is not found in the grid',P%parentName,moduleName)
+end do
+
+if(Q<=P%QMIN) then
+error stop ErrorString('The TMD with Q <=QMIN ('//numToStr(Q)//'<'//numToStr(P%QMIN)//') is called.',&
+            P%parentName,moduleName)
+end if
+if(Q>=P%QMAX) then
+error stop ErrorString('The TMD with Q >=QMAX ('//numToStr(Q)//">"//numToStr(P%QMAX)//') is called.',&
+            P%parentName,moduleName)
+end if
+
+this%gridReady=.false.
+this%Q=Q
+this%hList=hList
+
+isNodeExact=.false.
+
+!!!! determining Q-node
+!! The clamping of nQ to [1, QGridSize-2] is silently ensuring 4-point Lagrange always has two valid neighbors on each side.
+nQ=int((log(Q)-P%lnQMIN)/P%Qstep)
+if(nQ==0) then
+    nQ=1
+else if(nQ==P%QGridSize-1) then
+    nQ=P%QGridSize-2
+else if(nQ>=P%QGridSize) then
+    error stop ErrorString('The TMD called outside of the grid',P%parentName,moduleName)
+end if
+
+!!!!! These are weights of the grid in Q interpolation
+deltaTQ=Q-P%QNodes(nQ-1:nQ+2)
+
+!!! pass through each term, if it is close to 0, then the value of function is given by this node
+if(abs(deltaTQ(1))<P%zero) then
+  nQ=nQ-1
+  isNodeExact=.true.
+else if(abs(deltaTQ(2))<P%zero) then
+  isNodeExact=.true.
+else if(abs(deltaTQ(3))<P%zero) then
+  nQ=nQ+1
+  isNodeExact=.true.
+else if(abs(deltaTQ(4))<P%zero) then
+  nQ=nQ+2
+  isNodeExact=.true.
+end if
+
+if(isNodeExact) then
+  do k=1,size(hList)
+    if(k==1) then
+      this%mainGRID(:,:,:,:,:)=P%mainGRID(:,:,:,:,nQ,:,hList(k))
+    else
+      this%mainGRID(:,:,:,:,:)=this%mainGRID(:,:,:,:,:)+P%mainGRID(:,:,:,:,nQ,:,hList(k))
+    end if
+  end do
+else
+  !!!!! barycentric interpolation with Lagrange polynomials
+  deltaTQ=(/-1,3,-3,1/)/deltaTQ/6._dp
+  deltaTQ=deltaTQ/sum(deltaTQ)
+  do k=1,size(hList)
+    if(k==1) then
+      this%mainGRID(:,:,:,:,:)=&
+        deltaTQ(1)*P%mainGRID(:,:,:,:,nQ-1,:,hList(k))+&
+        deltaTQ(2)*P%mainGRID(:,:,:,:,nQ+0,:,hList(k))+&
+        deltaTQ(3)*P%mainGRID(:,:,:,:,nQ+1,:,hList(k))+&
+        deltaTQ(4)*P%mainGRID(:,:,:,:,nQ+2,:,hList(k))
+    else
+      this%mainGRID(:,:,:,:,:)=this%mainGRID(:,:,:,:,:)+(&
+        deltaTQ(1)*P%mainGRID(:,:,:,:,nQ-1,:,hList(k))+&
+        deltaTQ(2)*P%mainGRID(:,:,:,:,nQ+0,:,hList(k))+&
+        deltaTQ(3)*P%mainGRID(:,:,:,:,nQ+1,:,hList(k))+&
+        deltaTQ(4)*P%mainGRID(:,:,:,:,nQ+2,:,hList(k)))
+    end if
+  end do
+end if
+
+!!!! equilize version with the parent
+this%version=P%version
+
+end associate
+
+this%gridReady=.true.
+end subroutine Update_fixedQ
+
+!!!! Interpolation from the grid (at fixed Q).
+!!!! Basically it is a simplified copy of ExtractFromGrid
+function ExtractFromGrid_fixedQ(this,x,kT)
+class(ktGrid_fixedQ),intent(in)::this
+real(dp),intent(in)::x,kT
+real(dp),dimension(-5:5)::ExtractFromGrid_fixedQ
+
+integer::i,j,nX,nK
+real(dp)::tX,tK,kTOdiv
+real(dp),dimension(-5:5)::inter
+
+if(.not.this%gridReady) then
+error stop ErrorString('attempt to extract from (fixed Q) grid while it is not ready',moduleName)
+end if
+
+if(x+this%parentPointer%zero<this%parentPointer%XMin) then
+error stop ErrorString('The TMD with x ='//numToStr(x)//' is called. Current grid size is up to '//&
+numToStr(this%parentPointer%XMin)//'. Enlarge boundaries.',this%parentPointer%parentName,moduleName)
+end if
+if(x>1.d0) then
+error stop ErrorString('The TMD with x >1 ('//numToStr(x)//') is called.',this%parentPointer%parentName,moduleName)
+end if
+if(kT<0d0) then
+error stop ErrorString('The TMD with kT <0 ('//numToStr(kT)//') is called.',this%parentPointer%parentName,moduleName)
+end if
+
+if(x==1.d0) then
+ExtractFromGrid_fixedQ=0._dp
+return
+end if
+
+!!!! searching for the subgrid in X
+nX=0
+do i=1,this%parentPointer%numXsubgrids
+    if(x<this%parentPointer%xRanges(i)) then
+        nX=i
+        exit
+    end if
+end do
+
+!!!!! Reminder::  mainGRID(1:numXsubgrids,0:xGridSize,1:numKsubgrids,0:kGridSize,-5:5)
+
+!!!!! for kT>kTMax extract the frozen value (it will be devided by kT^2 in the end, which partially correct the behavior)
+if(kT>=this%parentPointer%kMAX) then
+    tX=TfromX(this%parentPointer,x,nX)
+    ExtractFromGrid_fixedQ(-5:5)=interpolateInX(this%parentPointer,tX, &
+      this%mainGRID(nX,0:this%parentPointer%xGridSize,this%parentPointer%numKsubgrids,0,-5:5))
+
+    kTOdiv=kT
+else
+    !!!! searching for the subgrid in kT
+    !!!! note that nK=0 implies that 0<kt<kMIN
+    nK=0
+    do i=0,this%parentPointer%numKsubgrids
+        if(kT<this%parentPointer%kRanges(i)) then
+        nK=i
+        exit
+        end if
+    end do
+
+    !!!! case if 0<k<kMIN, return value at kMIN
+    if(nK==0) then
+        tX=TfromX(this%parentPointer,x,nX)
+        ExtractFromGrid_fixedQ(-5:5)=interpolateInX(this%parentPointer,tX, &
+          this%mainGRID(nX,0:this%parentPointer%xGridSize,1,this%parentPointer%kGridSize,-5:5))
+
+        kTOdiv=this%parentPointer%kMIN
+
+    else
+    block
+      ! these declarations are evaluated HERE, after the checks,
+      ! so parentPointer is known to be valid
+      real(dp),dimension(0:this%parentPointer%kGridSize)::wKT
+      real(dp),dimension(0:this%parentPointer%xGridSize)::wX
+
+      tX=TfromX(this%parentPointer,x,nX)
+      tK=TfromK(this%parentPointer,kT,nK)
+
+      wKT=weightsKT(this%parentPointer,tK)
+      wX=weightsX(this%parentPointer,tX)
+
+      inter=0._dp
+
+      do i=0,this%parentPointer%xGridSize
+      do j=0,this%parentPointer%kGridSize
+          inter(-5:5)=inter(-5:5)+wX(i)*wKT(j)*this%mainGRID(nX,i,nK,j,-5:5)
+      end do
+      end do
+      ExtractFromGrid_fixedQ=inter/sum(wKT)/sum(wX)
+      kTOdiv=kT
+    end block
+    end if
+end if
+
+ExtractFromGrid_fixedQ=ExtractFromGrid_fixedQ/x/kTOdiv**2
+
+end function ExtractFromGrid_fixedQ
 
 end module aTMDe_ktGrid

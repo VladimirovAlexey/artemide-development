@@ -1,5 +1,5 @@
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-!			arTeMiDe 3.05
+!			arTeMiDe 3.06
 !
 !	Evaluation of the unpolarized TMD FF at low normalization point in zeta-prescription.
 !	
@@ -8,6 +8,7 @@
 !	18.08.2023  Implementation in ver.3.0
 !	23.06.2026  Removed old INCLUDE-dependencies
 !   06.07.2026  Changing to a new h-enumeration scheme
+!   14.12.2026  Update to mainKTGrid_Qlayer usage
 !
 ! !				A.Vladimirov (24.06.2026)
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -64,8 +65,13 @@ real(dp),parameter::kT_FREEZE=0.0001_dp  !!!!! parameter of freezing the low-kT-
 
 !!!------------------------------ Parameters of transform in KT space and KT-grid ------------------------------
 logical::makeGrid_inKT
-type(ktGrid)::mainKTGrid
+type(ktGrid),target::mainKTGrid
 type(LevinIntegrator)::HankelbyLEVIN
+!!!!! this is a helper subgrid derivative from the main grid at fixed h and Q (used to speed up computation with repeated (h,Q))
+!!!!! it MUST be declared for each processor, in order to avoid mixed-reading
+!!!!! There are 2 such grid because there are 2 possible TMDs in convolution
+type(ktGrid_fixedQ)::mainKTGrid_Qlayer(1:2)
+!$OMP THREADPRIVATE(mainKTGrid_Qlayer)
 
 !!!------------------------------ Parameters of transform to TMM -------------------------------------------
 
@@ -487,15 +493,83 @@ end function toFourier
 
 end function TMD_ev_inKT
 
-!!!!!!!! the function that actually returns the uTMDFF evolved to (mu,mu^2) value
-!!!!!!! This is exactly what is stored in the grid. So if the grid is built, extract from it  .
-function TMD_grid_inKT(x,kT,mu,hadron)
+!!!!!!! the function that actually returns the uTMDFF evolved to (mu,mu^2) value
+!!!!!!! This is exactly what is stored in the grid. So if the grid is built, extract from it.
+!!!!!!! The flag "side" (def=none) is used to indicate that the TMD should be taken from a subgrid "side" (for FA or FB in convolution).
+!!!!!!! It compares Q and h and if they are the same extract from it. If not, it updates the grid to it.
+function TMD_grid_inKT(x,kT,mu,hadron,side)
     real(dp)::TMD_grid_inKT(-5:5)
     real(dp),intent(in):: x,kT,mu
     integer,intent(in)::hadron
+    integer,intent(in),optional::side
+    logical::fromSubGrid_loc
+    integer::hList(1:3),sideToUse,nH
+    !!! nH in order to avoid allocation of hList each call
 
-    if(makeGrid_inKT) then
+    !!!! check: is the sub-grid extraction needed
+    if(present(side) .and. makeGrid_inKT) then
+        if(side>2 .or. side<1) error stop ErrorString('Called side/=1,2. side='//numToStr(side)//' . Evaluation STOP',moduleName)
+        fromSubGrid_loc=.true.
+        !!!!! check that the instance of the grid actually exists in this processor
+        !!!!! I do it by checking is the internal variable hList is allocated (since it is allocated upon the creation)
+        if(.not.allocated(mainKTGrid_Qlayer(1)%hList)) mainKTGrid_Qlayer(1)=mainKTGrid%CreateFixedQsubGrid()
+        if(.not.allocated(mainKTGrid_Qlayer(2)%hList)) mainKTGrid_Qlayer(2)=mainKTGrid%CreateFixedQsubGrid()
+    else
+        fromSubGrid_loc=.false.
+    end if
 
+    !!!!! The case then the extraction is requested from the subgrid:
+    !!!!! check if it exists, and correct and fresh. In this case do extraction. Else create first, and then extract
+    if(fromSubGrid_loc) then
+        !!!! prepare hList (the 0's are place holders to avoid possible "false-correct" comaprison)
+        if(abs(hadron)<10) then
+            nH=1
+            hList=[abs(hadron),0,0]
+        else if(abs(hadron)==12) then
+            nH=2
+            hList=[1,2,0]
+        else if(abs(hadron)==123) then
+            nH=3
+            hList=[1,2,3]
+        else if(abs(hadron)==10) then
+            nH=1
+            hList=[1,0,0]
+        else if(abs(hadron)==20) then
+            nH=1
+            hList=[2,0,0]
+        else
+            error stop ErrorString('Called impossible hadron for FF='//numToStr(hadron)//' . Evaluation STOP',moduleName)
+        end if
+
+        !!!!! here is a trick (to save more time), check is another grid has this data (because for e.g.LHC FA and FB are the same)
+        !!!!! check "may be 1 is the same?"
+        if((abs(mainKTGrid_Qlayer(1)%Q-mu)<toleranceGEN) &
+            .and. size(mainKTGrid_Qlayer(1)%hList)==nH &
+            .and. all(hList(1:size(mainKTGrid_Qlayer(1)%hList))==mainKTGrid_Qlayer(1)%hList) &
+            .and. mainKTGrid_Qlayer(1)%version==mainKTGrid%version .and. mainKTGrid_Qlayer(1)%gridReady) then
+                sideToUse=1
+        !!!!! check "may be 2 is the same?"
+        else if ((abs(mainKTGrid_Qlayer(2)%Q-mu)<toleranceGEN) &
+            .and. size(mainKTGrid_Qlayer(2)%hList)==nH &
+            .and. all(hList(1:size(mainKTGrid_Qlayer(2)%hList))==mainKTGrid_Qlayer(2)%hList) &
+            .and. mainKTGrid_Qlayer(2)%version==mainKTGrid%version .and. mainKTGrid_Qlayer(2)%gridReady) then
+                sideToUse=2
+        !!!!! if both fail, prepare the grid for requested side and use it
+        else
+            call mainKTGrid_Qlayer(side)%Update(mu,hList(1:nH))
+            sideToUse=side
+        end if
+
+        !!!!! so, at this point, the extraction from grid can be done
+        TMD_grid_inKT=mainKTGrid_Qlayer(sideToUse)%Extract(x,kT)
+        !!!! post processing of special cases
+        if(abs(hadron)==10 .or. abs(hadron)==20) then
+            TMD_grid_inKT=(TMD_grid_inKT+TMD_grid_inKT(5:-5:-1))/2._dp
+        else if(hadron<0) then
+            TMD_grid_inKT=TMD_grid_inKT(5:-5:-1)
+        end if
+    !!!! the case of direct extraction from the grid
+    else if(makeGrid_inKT) then
         !!!! different hadron cases
         if(abs(hadron)==12) then
             !!!!! h=1+2   (e.g. charged hadron = pi+K)
@@ -520,6 +594,7 @@ function TMD_grid_inKT(x,kT,mu,hadron)
     else
         TMD_grid_inKT=TMD_ev_inKT(x,kT,mu,mu**2,hadron)
     end if
+
 end function TMD_grid_inKT
 
 !!!!!!!! TMM G_{n,n} at (x,mu)

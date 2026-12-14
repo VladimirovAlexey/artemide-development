@@ -1,0 +1,15 @@
+name           |     N |    chi^2/N |
+---------------+-------+------------+
+hermes3D.p.pi+ |    24 |     50.174 |
+hermes3D.p.pi- |    24 |     27.085 |
+hermes3D.d.pi+ |    24 |     39.771 |
+hermes3D.d.pi- |    24 |     22.815 |
+hermes3D.p.k+  |    24 |      6.179 |
+hermes3D.p.k-  |    24 |      2.753 |
+hermes3D.d.k+  |    24 |      5.500 |
+hermes3D.d.k-  |    24 |      7.426 |
+compass.d.h+   |   195 |      8.570 |
+compass.d.h-   |   195 |      7.800 |
+---------------+-------+------------+
+Total          |   582 |     12.153 |
+Computation time: 413.2104 s

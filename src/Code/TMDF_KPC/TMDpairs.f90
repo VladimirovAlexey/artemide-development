@@ -32,8 +32,8 @@ SELECT CASE(process(3))
 
   CASE (1) !pp->gamma
     ! e_q^2 *F_q(A)*F_qbar(B)
-     FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-     FB=uTMDPDF_inKT(x2,sqrt(k2),mu,-h2) !!! -h2, to myltiply quarks by anti-quarks in FAB
+     FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+     FB=uTMDPDF_inKT(x2,sqrt(k2),mu,-h2,side=2) !!! -h2, to myltiply quarks by anti-quarks in FAB
      FAB=FA*FB
 
     TMD_pair=FAB(1)/9.d0&
@@ -50,8 +50,8 @@ SELECT CASE(process(3))
  !--------------------------------------------------------------------------------
   CASE (2) !Delta^{GG'}z_{+l}z_{+f}f1f1 (ONLY Z-BOSON without gamma)
 
-     FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-     FB=uTMDPDF_inKT(x2,sqrt(k2),mu,-h2)!!! -h2, to multiply quarks by anti-quarks in FAB
+     FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+     FB=uTMDPDF_inKT(x2,sqrt(k2),mu,-h2,side=2)!!! -h2, to multiply quarks by anti-quarks in FAB
      FAB=FA*FB
 
      TMD_pair=XTMD_pairZZ(FAB,Q2)
@@ -59,15 +59,15 @@ SELECT CASE(process(3))
  !--------------------------------------------------------------------------------
   CASE (3,20,21,22,29) !Delta^{GG'}z_{+l}z_{+f}f1f1
 
-     FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-     FB=uTMDPDF_inKT(x2,sqrt(k2),mu,-h2)!!! -h2, to multiply quarks by anti-quarks in FAB
+     FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+     FB=uTMDPDF_inKT(x2,sqrt(k2),mu,-h2,side=2)!!! -h2, to multiply quarks by anti-quarks in FAB
      FAB=FA*FB
 
      TMD_pair=XTMD_pairZpZp(FAB,Q2)
   !--------------------------------------------------------------------------------
   CASE (4) !h1+h2-> W+
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,h2)
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,h2,side=2)
 
     TMD_pair=paramW_L*(&
     paramW_UD*(FA(2)*FB(-1)+FA(-1)*FB(2))&        !u*dbar+dbar*u
@@ -79,8 +79,8 @@ SELECT CASE(process(3))
     )*Q2*Q2/((Q2-MW2)**2+GammaW2*MW2)
 !--------------------------------------------------------------------------------
   CASE (5) !h1+h2-> W-
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,h2)
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,h2,side=2)
 
     TMD_pair=paramW_L*(&
     paramW_UD*(FA(1)*FB(-2)+FA(-2)*FB(1))&        !d*ubar+ubar*d
@@ -92,8 +92,8 @@ SELECT CASE(process(3))
     )*Q2*Q2/((Q2-MW2)**2+GammaW2*MW2)
 !--------------------------------------------------------------------------------
   CASE (6) !h1+h2-> W+ + W-
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,h2)
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,h2,side=2)
 
     TMD_pair=paramW_L*(&
     paramW_UD*(FA(2)*FB(-1)+FA(1)*FB(-2)+FA(-2)*FB(1)+FA(-1)*FB(2))&    !u*dbar+d*ubar+ubar*d+dbar*u
@@ -106,24 +106,24 @@ SELECT CASE(process(3))
 
   !--------------------------------------------------------------------------------
   CASE (23,24) !Delta^{GG'}z_{-l}z_{-f}{f1f1}_A
-     FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-     FB=uTMDPDF_inKT(x2,sqrt(k2),mu,-h2)!!! -h2, to multiply quarks by anti-quarks in FAB
+     FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+     FB=uTMDPDF_inKT(x2,sqrt(k2),mu,-h2,side=2)!!! -h2, to multiply quarks by anti-quarks in FAB
      FAB=FA*FB
 
     TMD_pair=XTMD_pairZmZm_A(FAB,Q2)
 
   !--------------------------------------------------------------------------------
   CASE (30,31,32) !Delta^{GG'}z_{+l}r_{+f}h1h1
-     FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-     FB=BoerMuldersTMDPDF_inKT(x2,sqrt(k2),mu,-h2)!!! -h2, to myltiply quarks by anti-quarks in FAB
+     FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+     FB=BoerMuldersTMDPDF_inKT(x2,sqrt(k2),mu,-h2,side=2)!!! -h2, to myltiply quarks by anti-quarks in FAB
      FAB=FA*FB
 
     TMD_pair=XTMD_pairZpRp(FAB,Q2)
 
   !--------------------------------------------------------------------------------
   CASE (35,36) !Delta^{GG'}z_{+l}r_{-f}{h1h1}_A
-     FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-     FB=BoerMuldersTMDPDF_inKT(x2,sqrt(k2),mu,-h2)!!! -h2, to myltiply quarks by anti-quarks in FAB
+     FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+     FB=BoerMuldersTMDPDF_inKT(x2,sqrt(k2),mu,-h2,side=2)!!! -h2, to myltiply quarks by anti-quarks in FAB
      FAB=FA*FB
 
     TMD_pair=XTMD_pairZpRm_A(FAB,Q2)
@@ -131,8 +131,8 @@ SELECT CASE(process(3))
   !--------------------------------------------------------------------------------
   CASE (101) !h1+Cu->gamma* !!this is for E288
     !!!! strictly hadron 1
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,1)
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,1,side=2)
 
     TMD_pair=116d0/567d0*(FA(2)*FB(-2)+FA(-2)*FB(2))+136d0/567d0*(FA(-2)*FB(1)+FA(2)*FB(-1))&
           +34d0/567d0*(FA(-1)*FB(2)+FA(1)*FB(-2))+29d0/567d0*(FA(-1)*FB(1)+FA(1)*FB(-1))&
@@ -141,8 +141,8 @@ SELECT CASE(process(3))
   !--------------------------------------------------------------------------------
   CASE (102) !h1+2H->gamma* !!this is for E772
     !!!! strictrly hadron 1
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,1)
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,1,side=2)
     TMD_pair=2d0/9d0*(FA(2)*FB(-2)+FA(-2)*FB(2))+2d0/9d0*(FA(-2)*FB(1)+FA(2)*FB(-1))&
           +1d0/18d0*(FA(-1)*FB(2)+FA(1)*FB(-2))+1d0/18d0*(FA(-1)*FB(1)+FA(1)*FB(-1))&
           +1d0/9d0*(FA(-3)*FB(3)+FA(3)*FB(-3)+4d0*FA(-4)*FB(4)+4d0*FA(4)*FB(-4)+FA(-5)*FB(5)+FA(5)*FB(-5))
@@ -150,8 +150,8 @@ SELECT CASE(process(3))
   CASE (103) !h1+W->gamma* !!this is for E537
     !!!! strictrly hadron 1
     !Wolfram has A=183,    Z=74,    N=109
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,1)
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDPDF_inKT(x2,sqrt(k2),mu,1,side=2)
     TMD_pair=296d0/1647d0*(FA(-2)*FB(2)+FA(2)*FB(-2))+436d0/1647d0*(FA(-2)*FB(1)+FA(2)*FB(-1))&
         +109d0/1647d0*(FA(-1)*FB(2)+FA(1)*FB(-2))+74d0/1647d0*(FA(-1)*FB(1)+FA(1)*FB(-1))&
         +1d0/9d0*(FA(-3)*FB(3)+FA(3)*FB(-3)+4d0*FA(-4)*FB(4)+4d0*FA(4)*FB(-4)+FA(-5)*FB(5)+FA(5)*FB(-5))
@@ -162,8 +162,8 @@ SELECT CASE(process(3))
   !----------------------------------------------------------------------------------
   CASE (2001,2011,2021,2031,2041) !h1->h2 where !!!! unpolarized SIDIS
     ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDFF_inKT(x2,sqrt(k2),mu,h2)
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDFF_inKT(x2,sqrt(k2),mu,h2,side=2)
     TMD_pair=FA(1)*FB(1)/9.d0&
       +FA(2)*FB(2)*4.d0/9.d0&
       +FA(3)*FB(3)/9.d0&
@@ -177,8 +177,8 @@ SELECT CASE(process(3))
 
   CASE (2002,2012,2022,2032,2042) !d->h2 where d is deutron prepared from hadron 1 [i.e u->(u+d)/2, d->(u+d)/2]
     ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDFF_inKT(x2,sqrt(k2),mu,h2)
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDFF_inKT(x2,sqrt(k2),mu,h2,side=2)
     TMD_pair=(FA(1)+FA(2))*(FB(1)+4d0*FB(2))/18d0&
       +FA(3)*FB(3)/9.d0&
       +FA(4)*FB(4)*4d0/9.d0&
@@ -190,174 +190,8 @@ SELECT CASE(process(3))
 
   CASE (2003,2013,2023,2033,2043) !n->h2 where n=last number (n=neutron=p(u<->d))
     ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=uTMDFF_inKT(x2,sqrt(k2),mu,h2)
-    TMD_pair=FA(2)*FB(1)/9.d0&
-      +FA(1)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-2)*FB(-1)/9.d0&
-      +FA(-1)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-
-  !--------------------------------------------------------------------------------
-   CASE (2101,2111,2121,2131,2141) !p->h? where h?=h1+h2
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,1)+uTMDFF_inKT(x2,sqrt(k2),mu,2)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-1)+uTMDFF_inKT(x2,sqrt(k2),mu,-2)
-    end if
-    TMD_pair=FA(1)*FB(1)/9.d0&
-      +FA(2)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-1)*FB(-1)/9.d0&
-      +FA(-2)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (2102,2112,2122,2132,2142) !p->h? where h?=h1+h2+h3
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,1)+uTMDFF_inKT(x2,sqrt(k2),mu,2)+uTMDFF_inKT(x2,sqrt(k2),mu,3)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-1)+uTMDFF_inKT(x2,sqrt(k2),mu,-2)+uTMDFF_inKT(x2,sqrt(k2),mu,-3)
-    end if
-    TMD_pair=FA(1)*FB(1)/9.d0&
-      +FA(2)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-1)*FB(-1)/9.d0&
-      +FA(-2)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (2103,2113,2123,2133,2143) !d->h? where h?=h1+h2 (d=deutron=(p+n)/2)
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,1)+uTMDFF_inKT(x2,sqrt(k2),mu,2)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-1)+uTMDFF_inKT(x2,sqrt(k2),mu,-2)
-    end if
-    TMD_pair=(FA(1)+FA(2))*(FB(1)+4d0*FB(2))/18d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +(FA(-1)+FA(-2))*(FB(-1)+4d0*FB(-2))/18d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (2104,2114,2124,2134,2144) !d->h? where h?=h1+h2+h3 (d=deutron=(p+n)/2)
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,1)+uTMDFF_inKT(x2,sqrt(k2),mu,2)+uTMDFF_inKT(x2,sqrt(k2),mu,3)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-1)+uTMDFF_inKT(x2,sqrt(k2),mu,-2)+uTMDFF_inKT(x2,sqrt(k2),mu,-3)
-    end if
-    TMD_pair=(FA(1)+FA(2))*(FB(1)+4d0*FB(2))/18d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +(FA(-1)+FA(-2))*(FB(-1)+4d0*FB(-2))/18d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-   CASE (2105,2115,2125,2135,2145) !n->h? where h?=h1+h2 (n=neutron=p(u<->d))
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,1)+uTMDFF_inKT(x2,sqrt(k2),mu,2)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-1)+uTMDFF_inKT(x2,sqrt(k2),mu,-2)
-    end if
-    TMD_pair=FA(2)*FB(1)/9.d0&
-      +FA(1)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-2)*FB(-1)/9.d0&
-      +FA(-1)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (2106,2116,2126,2136,2146) !n->h? where h?=h1+h2+h3 (n=neutron=p(u<->d))
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,1)+uTMDFF_inKT(x2,sqrt(k2),mu,2)+uTMDFF_inKT(x2,sqrt(k2),mu,3)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-1)+uTMDFF_inKT(x2,sqrt(k2),mu,-2)+uTMDFF_inKT(x2,sqrt(k2),mu,-3)
-    end if
-    TMD_pair=FA(2)*FB(1)/9.d0&
-      +FA(1)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-2)*FB(-1)/9.d0&
-      +FA(-1)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-   CASE (2107,2117,2127,2137,2147) !p->h? where h?=h1+h2 [from 3+4]
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,3)+uTMDFF_inKT(x2,sqrt(k2),mu,4)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-3)+uTMDFF_inKT(x2,sqrt(k2),mu,-4)
-    end if
-    TMD_pair=FA(1)*FB(1)/9.d0&
-      +FA(2)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-1)*FB(-1)/9.d0&
-      +FA(-2)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (2108,2118,2128,2138,2148) !d->h? where h?=h1+h2 (d=deutron=(p+n)/2) [from 3+4]
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,3)+uTMDFF_inKT(x2,sqrt(k2),mu,4)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-3)+uTMDFF_inKT(x2,sqrt(k2),mu,-4)
-    end if
-    TMD_pair=(FA(1)+FA(2))*(FB(1)+4d0*FB(2))/18d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +(FA(-1)+FA(-2))*(FB(-1)+4d0*FB(-2))/18d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-   CASE (2109,2119,2129,2139,2149) !n->h? where h?=h1+h2 (n=neutron=p(u<->d))[from 3+4]
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,3)+uTMDFF_inKT(x2,sqrt(k2),mu,4)
-    else
-        FB=uTMDFF_inKT(x2,sqrt(k2),mu,-3)+uTMDFF_inKT(x2,sqrt(k2),mu,-4)
-    end if
+    FA=uTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=uTMDFF_inKT(x2,sqrt(k2),mu,h2,side=2)
     TMD_pair=FA(2)*FB(1)/9.d0&
       +FA(1)*FB(2)*4.d0/9.d0&
       +FA(3)*FB(3)/9.d0&
@@ -372,8 +206,8 @@ SELECT CASE(process(3))
 !--------------------------------------------------------------------------------
    CASE (3001,3011,3021,3031,3041)  !h1->h2 where !!!! unpolarized SIDIS (BM x COLLINS)-part
     ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,h2)
+    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,h2,side=2)
     TMD_pair=FA(1)*FB(1)/9.d0&
       +FA(2)*FB(2)*4.d0/9.d0&
       +FA(3)*FB(3)/9.d0&
@@ -388,8 +222,8 @@ SELECT CASE(process(3))
   CASE (3002,3012,3022,3032,3042) !h1->h2 where !!!! unpolarized SIDIS (BM x COLLINS)-part
     !d->h2 where d is deutron prepared from hadron 1 [i.e u->(u+d)/2, d->(u+d)/2]
     ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,h2)
+    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,h2,side=2)
     TMD_pair=(FA(1)+FA(2))*(FB(1)+4d0*FB(2))/18d0&
       +FA(3)*FB(3)/9.d0&
       +FA(4)*FB(4)*4d0/9.d0&
@@ -403,173 +237,8 @@ SELECT CASE(process(3))
     !n->h2 where n=last number (n=neutron=p(u<->d))
     ! e_q^2 *F_q(A)*F_q(B)
     ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,h2)
-    TMD_pair=FA(2)*FB(1)/9.d0&
-      +FA(1)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-2)*FB(-1)/9.d0&
-      +FA(-1)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-  !--------------------------------------------------------------------------------
-   CASE (3101,3111,3121,3131,3141) !p->h? where h?=h1+h2 !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,2)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-2)
-    end if
-    TMD_pair=FA(1)*FB(1)/9.d0&
-      +FA(2)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-1)*FB(-1)/9.d0&
-      +FA(-2)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (3102,3112,3122,3132,3142) !p->h? where h?=h1+h2+h3 !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,2)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,3)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-2)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-3)
-    end if
-    TMD_pair=FA(1)*FB(1)/9.d0&
-      +FA(2)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-1)*FB(-1)/9.d0&
-      +FA(-2)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (3103,3113,3123,3133,3143) !d->h? where h?=h1+h2 (d=deutron=(p+n)/2) !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,2)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-2)
-    end if
-    TMD_pair=(FA(1)+FA(2))*(FB(1)+4d0*FB(2))/18d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +(FA(-1)+FA(-2))*(FB(-1)+4d0*FB(-2))/18d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (3104,3114,3124,3134,3144) !d->h? where h?=h1+h2+h3 (d=deutron=(p+n)/2) !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,2)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,3)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-2)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-3)
-    end if
-    TMD_pair=(FA(1)+FA(2))*(FB(1)+4d0*FB(2))/18d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +(FA(-1)+FA(-2))*(FB(-1)+4d0*FB(-2))/18d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-   CASE (3105,3115,3125,3135,3145) !n->h? where h?=h1+h2 (n=neutron=p(u<->d)) !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,2)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-2)
-    end if
-    TMD_pair=FA(2)*FB(1)/9.d0&
-      +FA(1)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-2)*FB(-1)/9.d0&
-      +FA(-1)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (3106,3116,3126,3136,3146) !n->h? where h?=h1+h2+h3 (n=neutron=p(u<->d)) !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,2)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,3)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-1)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-2)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-3)
-    end if
-    TMD_pair=FA(2)*FB(1)/9.d0&
-      +FA(1)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-2)*FB(-1)/9.d0&
-      +FA(-1)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-   CASE (3107,3117,3127,3137,3147) !p->h? where h?=h1+h2 [from 3+4] !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,3)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,4)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-3)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-4)
-    end if
-    TMD_pair=FA(1)*FB(1)/9.d0&
-      +FA(2)*FB(2)*4.d0/9.d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +FA(-1)*FB(-1)/9.d0&
-      +FA(-2)*FB(-2)*4.d0/9.d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-    CASE (3108,3118,3128,3138,3148) !d->h? where h?=h1+h2 (d=deutron=(p+n)/2) [from 3+4] !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,3)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,4)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-3)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-4)
-    end if
-    TMD_pair=(FA(1)+FA(2))*(FB(1)+4d0*FB(2))/18d0&
-      +FA(3)*FB(3)/9.d0&
-      +FA(4)*FB(4)*4d0/9.d0&
-      +FA(5)*FB(5)/9d0&
-      +(FA(-1)+FA(-2))*(FB(-1)+4d0*FB(-2))/18d0&
-      +FA(-3)*FB(-3)/9.d0&
-      +FA(-4)*FB(-4)*4d0/9.d0&
-      +FA(-5)*FB(-5)/9d0
-!--------------------------------------------------------------------------------
-   CASE (3109,3119,3129,3139,3149) !n->h? where h?=h1+h2 (n=neutron=p(u<->d))[from 3+4] !!!! unpolarized SIDIS (BM x COLLINS)-part
-    ! e_q^2 *F_q(A)*F_q(B)
-    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1)
-    if(h2>0) then
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,3)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,4)
-    else
-        FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,-3)+CollinsTMDFF_inKT(x2,sqrt(k2),mu,-4)
-    end if
+    FA=BoerMuldersTMDPDF_inKT(x1,sqrt(k1),mu,h1,side=1)
+    FB=CollinsTMDFF_inKT(x2,sqrt(k2),mu,h2,side=2)
     TMD_pair=FA(2)*FB(1)/9.d0&
       +FA(1)*FB(2)*4.d0/9.d0&
       +FA(3)*FB(3)/9.d0&
@@ -587,10 +256,8 @@ SELECT CASE(process(3))
 !     TMD_pair=1._dp
   TMD_pair=Exp(-0.1*k1)*Exp(-0.4*k2)
 
-
   CASE DEFAULT
-    write(*,*) ErrorString('undefined process: ',moduleName),process
-    error stop
+    error stop ErrorString('undefined process: '//numToStr(process(3)),moduleName)
  END SELECT
 !  write(44,*) sqrt(k1),FA(1)
 
