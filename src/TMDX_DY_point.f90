@@ -441,19 +441,19 @@ function LeptonCutFactorKPC(ptKinematic,proc1, includeCuts_in,CutParam)
   CASE(1,2,4,5,6,101,102,103) !!! UU
       LeptonCutFactorKPC=CutFactor(qT_in=ptKinematic%qT,Q_in=ptKinematic%Q,y_in=ptKinematic%y,CutParameters=CutParam,Cut_Type=-1)
 
-  CASE(20,30) !!! Angular coefficients A0
+  CASE(20,30,40,50,60) !!! Angular coefficients A0
       LeptonCutFactorKPC=CutFactor(qT_in=ptKinematic%qT,Q_in=ptKinematic%Q,y_in=ptKinematic%y,CutParameters=CutParam,Cut_Type=0)
 
-  CASE(21,31) !!! Angular coefficients  A1
+  CASE(21,31,41,51,61) !!! Angular coefficients  A1
       LeptonCutFactorKPC=CutFactor(qT_in=ptKinematic%qT,Q_in=ptKinematic%Q,y_in=ptKinematic%y,CutParameters=CutParam,Cut_Type=1)
 
-  CASE(22,32) !!! Angular coefficients A2
+  CASE(22,32,42,52,62) !!! Angular coefficients A2
       LeptonCutFactorKPC=CutFactor(qT_in=ptKinematic%qT,Q_in=ptKinematic%Q,y_in=ptKinematic%y,CutParameters=CutParam,Cut_Type=2)
 
-  CASE(23) !!! Angular coefficients A3
+  CASE(23,43,53,63) !!! Angular coefficients A3
       LeptonCutFactorKPC=CutFactor(qT_in=ptKinematic%qT,Q_in=ptKinematic%Q,y_in=ptKinematic%y,CutParameters=CutParam,Cut_Type=3)
 
-  CASE(24) !!! Angular coefficients A4
+  CASE(24,44,54,64) !!! Angular coefficients A4
       LeptonCutFactorKPC=CutFactor(qT_in=ptKinematic%qT,Q_in=ptKinematic%Q,y_in=ptKinematic%y,CutParameters=CutParam,Cut_Type=4)
 
   CASE(35) !!! Angular coefficients A5

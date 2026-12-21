@@ -28,7 +28,7 @@ implicit none
 private 
 
 !Current version of module
-character (len=5),parameter :: version="v3.05"
+character (len=5),parameter :: version="v3.06"
 character (len=12),parameter :: moduleName="SiversTMDPDF"
 !Last appropriate version of constants-file
 integer,parameter::inputver=41

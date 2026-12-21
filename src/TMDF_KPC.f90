@@ -33,7 +33,7 @@ private
 #define INTEGRATION_MODE 2
 
 character (len=8),parameter :: moduleName="TMDF-KPC"
-character (len=5),parameter :: version="v3.03"
+character (len=5),parameter :: version="v3.06"
 !Last appropriate version of constants-file
 integer,parameter::inputver=37
 
@@ -422,11 +422,8 @@ contains
 function Integrand_forTheta(theta)
     real(dp)::Integrand_forTheta
     real(dp),intent(in)::theta
-    real(dp)::cT
 
-    cT=cos(theta)
-
-    Integrand_forTheta=INT_overALPHA(Q2,tau2,deltaT,x1,x2,mu,proc1,cT)
+    Integrand_forTheta=INT_overALPHA(Q2,tau2,deltaT,x1,x2,mu,proc1,theta)
 
 end function Integrand_forTheta
 
@@ -434,11 +431,8 @@ end function Integrand_forTheta
 function Integrand_forAlpha(alpha)
     real(dp)::Integrand_forAlpha
     real(dp),intent(in)::alpha
-    real(dp)::sA
 
-    sA=sin(alpha)
-
-    Integrand_forAlpha=INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,sA)
+    Integrand_forAlpha=INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,alpha)
     !write(*,"('{',F16.12,',',F16.8,'},')") alpha,Integrand_forAlpha
 
 end function Integrand_forAlpha
@@ -456,7 +450,7 @@ function Integrand_forOmega(omega)
     real(dp) :: Integrand_forOmega
     real(dp), intent(in) :: omega
     real(dp) :: tan_o,jacobian
-    real(dp) :: alpha,sA,denom
+    real(dp) :: alpha,denom
 
     !! delta, pho,atan_rho depends on global kinematics (Q and qT, so they are computed before calls)
     tan_o=tan(omega*atan_rho)
@@ -464,12 +458,11 @@ function Integrand_forOmega(omega)
 
     ! Alpha as a function of omega
     alpha=pi*delta*(rho+tan_o)/denom
-    sA=sin(alpha)
 
     ! Jacobian
     jacobian=2*pi*(pi-2*delta)*delta*rho*atan_rho*(1+tan_o**2)/denom**2
 
-    Integrand_forOmega = jacobian*INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,sA)
+    Integrand_forOmega = jacobian*INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,alpha)
 
 end function Integrand_forOmega
 
@@ -477,8 +470,8 @@ end function KPC_DYconv
 
 
 !!! the integral over alpha at given theta
-function INT_overALPHA(Q2,tau2,deltaT,x1,x2,mu,proc1,cT)
-    real(dp),intent(in)::Q2,tau2,deltaT,x1,x2,mu,cT
+function INT_overALPHA(Q2,tau2,deltaT,x1,x2,mu,proc1,theta)
+    real(dp),intent(in)::Q2,tau2,deltaT,x1,x2,mu,theta
     integer,intent(in),dimension(1:3)::proc1
     real(dp)::INT_overALPHA
 
@@ -489,8 +482,9 @@ contains
 function Integrand_forALPHA(alpha)
     real(dp)::Integrand_forALPHA
     real(dp),intent(in)::alpha
-    real(dp)::S,Lam,xi1,xi2,K1,K2,sinA
+    real(dp)::S,Lam,xi1,xi2,K1,K2,sinA,cT
 
+    cT=cos(theta)
     sinA=sin(alpha)
     S=Sqrt(deltaT)*sinA*cT
     Lam=(1-deltaT)*(1-sinA*sinA)
@@ -505,19 +499,20 @@ function Integrand_forALPHA(alpha)
     if(K2<toleranceGEN) K2=toleranceGEN
 
     !!! it is devided by 2 (instead of 4), because the integral over cos(theta) is over (0,pi).
-    Integrand_forALPHA=TMD_pair(Q2,xi1,xi2,K1,K2,mu,proc1)*DY_KERNEL(Q2,tau2,tau2-Q2,S,Lam,sinA,cT,proc1(3))*sinA
+    Integrand_forALPHA=TMD_pair(Q2,xi1,xi2,K1,K2,mu,proc1)*DY_KERNEL(Q2,tau2,tau2-Q2,S,Lam,sinA,cT,alpha,theta,proc1(3))*sinA
 end function Integrand_forALPHA
 
 end function INT_overALPHA
 
 !!! the integral over theta at given alpha
-function INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,sA)
-    real(dp),intent(in)::Q2,tau2,deltaT,x1,x2,mu,sA
+function INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,alpha)
+    real(dp),intent(in)::Q2,tau2,deltaT,x1,x2,mu,alpha
     integer,intent(in),dimension(1:3)::proc1
     real(dp)::INT_overTHETA
 
-    real(dp):: Lam,cosFactorInS
+    real(dp):: Lam,cosFactorInS,sA
 
+    sA=sin(alpha)
     cosFactorInS=Sqrt(deltaT)*sA
     Lam=(1-deltaT)*(1-sA*sA)
 
@@ -555,7 +550,7 @@ function Integrand_forTHETA(theta)
     if(K2<toleranceGEN) K2=toleranceGEN
 
     !!! it is divided by 2 (instead of 4), because the integral over cos(theta) is over (0,pi).
-    Integrand_forTHETA=TMD_pair(Q2,xi1,xi2,K1,K2,mu,proc1)*DY_KERNEL(Q2,tau2,tau2-Q2,S,Lam,sA,cosT,proc1(3))*sA
+    Integrand_forTHETA=TMD_pair(Q2,xi1,xi2,K1,K2,mu,proc1)*DY_KERNEL(Q2,tau2,tau2-Q2,S,Lam,sA,cosT,alpha,theta,proc1(3))*sA
 
 end function Integrand_forTHETA
 

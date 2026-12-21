@@ -31,7 +31,7 @@ implicit none
 private 
 
 !Current version of module
-character (len=5),parameter :: version="v3.05"
+character (len=5),parameter :: version="v3.06"
 character (len=7),parameter :: moduleName="uTMDPDF"
 !Last appropriate version of constants-file
 integer,parameter::inputver=30

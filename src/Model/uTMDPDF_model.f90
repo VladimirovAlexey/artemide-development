@@ -82,18 +82,25 @@ function FNP(x,bT,hadron,lambdaNP)
 !
 
 !    ART25
-     wu=lambdaNP(1)*(1-x)**lambdaNP(5)+x*lambdaNP(2)
-     wd=lambdaNP(3)*(1-x)**lambdaNP(7)+x*lambdaNP(4)
-     wubar=lambdaNP(1)*(1-x)+x*lambdaNP(6)
-     wdbar=lambdaNP(3)*(1-x)+x*lambdaNP(8)
-     wr=lambdaNP(9)*(1-x)+x*lambdaNP(10)
+!     wu=lambdaNP(1)*(1-x)**lambdaNP(5)+x*lambdaNP(2)
+!     wd=lambdaNP(3)*(1-x)**lambdaNP(7)+x*lambdaNP(4)
+!     wubar=lambdaNP(1)*(1-x)+x*lambdaNP(6)
+!     wdbar=lambdaNP(3)*(1-x)+x*lambdaNP(8)
+!     wr=lambdaNP(9)*(1-x)+x*lambdaNP(10)
 
-!   KPC26
-!       wu=lambdaNP(1)*(1-x)+x*lambdaNP(2)
-!       wd=lambdaNP(3)*(1-x)+x*lambdaNP(4)
-!       wubar=lambdaNP(1)*(1-x)+x*lambdaNP(5)!-lambdaNP(9)*Log(1-x)
-!       wdbar=lambdaNP(3)*(1-x)+x*lambdaNP(6)!-lambdaNP(9)*Log(1-x)
-!       wr=lambdaNP(7)*(1-x)+x*lambdaNP(8)
+!    ART25r
+    wu=lambdaNP(1)*(1-x)+x*lambdaNP(2)
+    wd=lambdaNP(3)*(1-x)+x*lambdaNP(4)
+    wubar=lambdaNP(1)*(1-x)+x*lambdaNP(5)
+    wdbar=lambdaNP(3)*(1-x)+x*lambdaNP(6)
+    wr=lambdaNP(7)*(1-x)+x*lambdaNP(8)
+
+!   KPC27
+!     wu=lambdaNP(1)*(1-x)**2+x*(1-x)*lambdaNP(2)+x**2*lambdaNP(9)
+!     wd=lambdaNP(3)*(1-x)**2+x*(1-x)*lambdaNP(4)+x**2*lambdaNP(9)
+!     wubar=lambdaNP(1)*(1-x)**2+x*(1-x)*lambdaNP(5)+x**2*lambdaNP(9)
+!     wdbar=lambdaNP(3)*(1-x)**2+x*(1-x)*lambdaNP(6)+x**2*lambdaNP(9)
+!     wr=lambdaNP(7)*(1-x)**2+x*(1-x)*lambdaNP(8)+x**2*lambdaNP(9)
 !
     if(wu<0d0 .or. wd<0d0 .or. wubar<0d0 .or. wdbar<0d0 .or. wr<0d0) then
         FNPu=Exp(-10d0*bb)
@@ -102,22 +109,17 @@ function FNP(x,bT,hadron,lambdaNP)
         FNPdbar=Exp(-10d0*bb)
         FNPr=Exp(-10d0*bb)
     else
-        FNPu=1d0/cosh(wu*bT)
-        FNPd=1d0/cosh(wd*bT)
-        FNPubar=1d0/cosh(wubar*bT)
-        FNPdbar=1d0/cosh(wdbar*bT)
-        FNPr=1d0/cosh(wr*bT)
+!         FNPu=1d0/cosh(wu*bT/sqrt(lambdaNP(10)))**(lambdaNP(10))
+!         FNPd=1d0/cosh(wd*bT/sqrt(lambdaNP(10)))**(lambdaNP(10))
+!         FNPubar=1d0/cosh(wubar*bT/sqrt(lambdaNP(10)))**(lambdaNP(10))
+!         FNPdbar=1d0/cosh(wdbar*bT/sqrt(lambdaNP(10)))**(lambdaNP(10))
+!         FNPr=1d0/cosh(wr*bT/sqrt(lambdaNP(10)))**(lambdaNP(10))
+        FNPu=mixProfile(wu,bT,lambdaNP(10))
+        FNPd=mixProfile(wd,bT,lambdaNP(10))
+        FNPubar=mixProfile(wubar,bT,lambdaNP(10))
+        FNPdbar=mixProfile(wdbar,bT,lambdaNP(10))
+        FNPr=mixProfile(wr,bT,lambdaNP(10))
     end if
-!
-!     FNP0=1/cosh((lambdaNP(1)*x+(1-x)*lambdaNP(2))*bT)
-!     bb=bT**2/(lambdaNP(3)**2+bT**2)
-!
-!     FNPu=   FNP0*(1d0+(lambdaNP(4)*x+lambdaNP(5)*(1-x)-lambdaNP(6)*log(x))*bb)
-!     FNPd=   FNP0*(1d0+(lambdaNP(7)*x+lambdaNP(8)*(1-x)-lambdaNP(9)*log(x))*bb)
-!     FNPubar=FNP0*(1d0+(lambdaNP(10)*x+lambdaNP(5)*(1-x)-lambdaNP(6)*log(x))*bb)
-!     FNPdbar=FNP0*(1d0+(lambdaNP(11)*x+lambdaNP(8)*(1-x)-lambdaNP(9)*log(x))*bb)
-!     FNPr=   FNP0*(1d0+(lambdaNP(12)*x+lambdaNP(13)*(1-x)-lambdaNP(14)*log(x))*bb)
-
 
     FNP=(/&
     FNPr,FNPr,FNPr,FNPubar,FNPdbar,&
@@ -139,6 +141,12 @@ function FNP(x,bT,hadron,lambdaNP)
   end if
 
 end function FNP
+
+pure function mixProfile(w,bT,a1)
+real(dp),intent(in)::w,bT,a1
+real(dp)::mixProfile
+mixProfile=1._dp/cosh(w*bT/sqrt(a1))**(a1)
+end function mixProfile
   
 !!!! This is the function b* that enters the logarithms of coefficient function
 !!!! at small-b it should be ~b to match the collinear regime
@@ -154,6 +162,7 @@ pure function bSTAR(bT,x,y)
 
     !!!! ART25
     ee=exp(-0.04d0*bT**2)
+
     bSTAR=bT*ee+(1-ee)*C0_const/muOPE(bT,x,y,1.d0)
 
     !!!! ART23
@@ -172,7 +181,7 @@ pure function muOPE(bt,x,y,c4)
     !muOPE=C0_const*c4/bSTAR(bT,x,y)
     !muOPE=C0_const*c4/bT*sqrt(1+bT**2/(0.2_dp)**2)
     muOPE=C0_const*c4/bT+5d0
-    !muOPE=C0_const*c4/bT+2d0
+    !muOPE=C0_const*c4/bT+8d0
 
     !!!! like traditional b*
     !muOPE=C0_const*sqrt(1+bT**2/(c4*C0_const)**2)*c4/bT

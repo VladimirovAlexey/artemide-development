@@ -1,5 +1,5 @@
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-!            arTeMiDe 3.04
+!            arTeMiDe 3.06
 !
 !    This module contains the object for working with kt-grids (depending on Q)
 !       i.e. it stores a function of (real,real,real,-5:5,1:hadron)
@@ -8,6 +8,8 @@
 !       The grid is Chebyshev along x and kT, and it is Lagrange  along Q
 !
 !       It stores f=x*TMD, but returns f/x/kT^2, because it is expected that input is multiplied by kT^2 (from Fourier-Levin)
+!
+!    ver 3.06: Added ktGrid_fixedQ functional (AV: 14.12.2026)
 !
 !                A.Vladimirov (23.06.2026)
 !---------------------------------------------------------------------------------------

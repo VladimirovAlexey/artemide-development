@@ -75,12 +75,18 @@ end subroutine ModelUpdate
 function DNP(b,f)
     real(dp),intent(in)::b
     integer,intent(in)::f
-    real(dp)::bS,bSS
-    bS=bSTAR(b)
+    real(dp)::bS,bSS,sech
+    !!bS=bSTAR(b)
+    !!bSS=b/(1_dp+b**6/20**6)**(1.d0/6.d0)
+    !!DNP=NPparam(2)*bSS*bS+NPparam(3)*bSS*bS*Log(bS/NPparam(1))
 
-    bSS=b/(1_dp+b**6/20**6)**(1.d0/6.d0)
+    !! Model C
+    !! bSS=b*b
+    !! DNP=bSS*(NPparam(2)+NPparam(3)*Log(bSS/(NPparam(1)**2+bSS)))/(1+bSS*NPparam(2)/NPparam(4))
 
-    DNP=NPparam(2)*bSS*bS+NPparam(3)*bSS*bS*Log(bS/NPparam(1))
+    bSS=b*b
+    sech=1._dp/cosh(sqrt(2*NPparam(2)/NPparam(4))*b)
+    DNP=NPparam(4)*(1-sech)+ bSS*NPparam(3)*Log(bSS/(NPparam(1)**2+bSS))*sech
 end function DNP
 
 !!! the function which is used insted of in the expression for perturbative RAD

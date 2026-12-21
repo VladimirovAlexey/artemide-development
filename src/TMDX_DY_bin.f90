@@ -1,5 +1,5 @@
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-!            arTeMiDe 3.05
+!            arTeMiDe 3.06
 !
 !    This is a part of TMDX_DY complex of modules.
 !    This module computes the integral over the bin for cross-section of a Drell-Yan reaction (and related sub-processes)
@@ -8,6 +8,7 @@
 !    if you use this module please, quote 1706.01473
 !
 !    ver 3.05: created from v.3.04 (AV, 29.06.2026)
+!    ver 3.06: added W-boson adaptive window (AV, 21.12.2026)
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 module TMDX_DY_bin
 use aTMDe_Numerics
@@ -223,6 +224,13 @@ pure function IsySymmetric(p2)
 end function IsySymmetric
 
 
+!!!!! checks if this is a Z or W process
+pure function is_it_Wprocess(n)
+logical::is_it_Wprocess
+integer,intent(in)::n
+is_it_Wprocess=any([4,5,6,7,8,9,40,41,42,43,44,50,51,52,53,54,60,61,62,63,64]==n)
+end function is_it_Wprocess
+
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!FUNCTIONS CALCULATING CROSS-SECTIONS!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -369,7 +377,7 @@ end function Xsec_Yint
 !!!! I separate out Z-peak (+-3GeV), and integrate it with SA, in order not to lose precision too much
 !!!!
 !!!! Another note, the integral is over dQ while the xSec is over dQ2;
-function Xsec_Qint_Yint(p,process,incCut,CutParam,Qmin_in,Qmax_in,ymin_in,ymax_in)
+function Xsec_Qint_Yint(p,process,incCut,CutParam,Qmin_in,Qmax_in,ymin_in,ymax_in,isW)
   type(DYpoint),intent(inout)::p
   logical,intent(in)::incCut
   real(dp),dimension(1:4),intent(in)::CutParam
@@ -379,6 +387,7 @@ function Xsec_Qint_Yint(p,process,incCut,CutParam,Qmin_in,Qmax_in,ymin_in,ymax_i
   real(dp):: Xsec_Qint_Yint
   integer::numSec,i
   real(dp)::dQ
+  logical,intent(in):: isW
 
   if(isConvergenceLost_inSubmodule()) then
     Xsec_Qint_Yint=1d9
@@ -418,12 +427,17 @@ function Xsec_Qint_Yint(p,process,incCut,CutParam,Qmin_in,Qmax_in,ymin_in,ymax_i
   end if
 !!!! fast but not that accurate
 #elif INTEGRATION_MODE==2
-!!!! in this case I only check for the Z-boson peak
-!!!! if it is in the region, I integrate over it specially
-  if(Qmin_in<MZ-3 .and. MZ+3<QMax_in) then
+  !!!! in this case I only check for the Z-boson/W-boson peak
+  !!!! if it is in the region, I integrate over it specially
+
+  if(Qmin_in<MZ-3 .and. MZ+3<QMax_in .and. (.not.isW)) then
     Xsec_Qint_Yint=Integrate_G7(integrandOverQ,Qmin_in,MZ-3)
     Xsec_Qint_Yint=Xsec_Qint_Yint+Integrate_SA(integrandOverQ,MZ-3,MZ+3,toleranceINT)
     Xsec_Qint_Yint=Xsec_Qint_Yint+Integrate_G7(integrandOverQ,MZ+3,Qmax_in)
+  else if(Qmin_in<MW-3 .and. MW+3<QMax_in .and. isW) then
+    Xsec_Qint_Yint=Integrate_G7(integrandOverQ,Qmin_in,MW-3)
+    Xsec_Qint_Yint=Xsec_Qint_Yint+Integrate_SA(integrandOverQ,MW-3,MW+3,toleranceINT)
+    Xsec_Qint_Yint=Xsec_Qint_Yint+Integrate_G7(integrandOverQ,MW+3,Qmax_in)
   else
     Xsec_Qint_Yint=Integrate_G7(integrandOverQ,Qmin_in,Qmax_in)
   end if
@@ -452,7 +466,7 @@ end function Xsec_Qint_Yint
 !!!! If the integration is not accurate (i.e. approximate integration mode) the integration is made by Num-sections (Num = even)
 !!!!
 !!!! Another note, the integral is over dqT2 while the xSec is over dqT2;
-function Xsec_PTint_Qint_Yint_calc(p,process,incCut,CutParam,qTMin,qTMax,Qmin,Qmax,ymin,ymax,Num)
+function Xsec_PTint_Qint_Yint_calc(p,process,incCut,CutParam,qTMin,qTMax,Qmin,Qmax,ymin,ymax,Num,isW)
 type(DYpoint),intent(inout)::p
 logical,intent(in)::incCut
 real(dp),dimension(1:4),intent(in)::CutParam
@@ -460,6 +474,7 @@ integer,dimension(1:4),intent(in)::process
 real(dp), intent(in) :: qTMin,qTMax
 real(dp),intent(in):: Qmin,Qmax,ymin,ymax!!!!! there parameters just pass to further integrations
 integer,intent(in) :: Num
+logical,intent(in):: isW
 real(dp):: Xsec_PTint_Qint_Yint_calc
 
 integer::numSec,i
@@ -476,7 +491,7 @@ if(abs(qTMax-qTMin)<qTBINSIZE_min) then
     !!!! if there is no integration one should set qT to its actual value (to be sure, who known what is inside..)
     !!!! It is the cross-section d\sigma/dqT
     call updateQT_DY(p,qTMax)
-    Xsec_PTint_Qint_Yint_calc=2*p%qT*Xsec_Qint_Yint(p,process,incCut,CutParam,Qmin,Qmax,ymin,ymax)
+    Xsec_PTint_Qint_Yint_calc=2*p%qT*Xsec_Qint_Yint(p,process,incCut,CutParam,Qmin,Qmax,ymin,ymax,isW)
     return
 end if
 
@@ -515,7 +530,7 @@ function integrandOverQT(qT)
 real(dp),intent(in)::qT
 real(dp)::integrandOverQT
 call updateQT_DY(p,qT)
-integrandOverQT=2*p%qT*Xsec_Qint_Yint(p,process,incCut,CutParam,Qmin,Qmax,ymin,ymax)
+integrandOverQT=2*p%qT*Xsec_Qint_Yint(p,process,incCut,CutParam,Qmin,Qmax,ymin,ymax,isW)
 end function integrandOverQT
 
 end function Xsec_PTint_Qint_Yint_calc
@@ -533,6 +548,8 @@ real(dp),intent(in):: ymin_in,ymax_in,Q_min_in,Q_max_in,qt_min_in,qt_max_in,s_in
 real(dp):: Xsec_PTint_Qint_Yint
 real(dp):: Q_min,Q_max,qt_min,qt_max,s
 type(DYpoint)::p
+
+logical::isW
 
 !!!------------------------- checking Q----------
 if(Q_min_in<0.9d0) then
@@ -593,10 +610,11 @@ if(ymin_in-ymax_in>toleranceGEN) then
   return
 end if
 
+isW=is_it_Wprocess(process(4))
 
 p=DYpoint(qT=qT_min,s=s,Q=(Q_min+Q_max)/2,y=(ymin_in+ymax_in)/2)
 
-Xsec_PTint_Qint_Yint=Xsec_PTint_Qint_Yint_calc(p,process,incCut,CutParam,qT_Min,qT_Max,Q_min,Q_max,ymin_in,ymax_in,Num)
+Xsec_PTint_Qint_Yint=Xsec_PTint_Qint_Yint_calc(p,process,incCut,CutParam,qT_Min,qT_Max,Q_min,Q_max,ymin_in,ymax_in,Num,isW)
 
 end function Xsec_PTint_Qint_Yint
 
@@ -619,6 +637,8 @@ real(dp)::qT_bin_MAX,qT_bin_MIN,diffAB,sumAB,qTInter
 real(dp),dimension(0:NumChNodes)::fAtNodes,vectorR
 !!!!! scale for the rescaling of large integrals
 real(dp),parameter::scaleL=2.5_dp
+
+logical::isW
 
 if(isConvergenceLost_inSubmodule()) then
   Xsec_PTspectrum_Qint_Yint=1d9
@@ -696,6 +716,8 @@ if(ymin_in-ymax_in>toleranceGEN) then
   return
 end if
 
+isW=is_it_Wprocess(process(4))
+
 !!!!!------------------------ here we start the actual computation
 !!!!! I have made 2 implementations (1) linear (2) logarithmic
 !!!!! determining the size of total qT-range
@@ -715,12 +737,12 @@ do i=0,NumChNodes
   !!!!! ----(1) linear
   qTInter=diffAB*ChNodes(i)+sumAB
   p=DYpoint(qT=qTInter,s=s,Q=(Q_min+Q_max)/2,y=(ymin_in+ymax_in)/2)
-  fAtNodes(i)=2*qTInter*Xsec_Qint_Yint(p,process,incCut,CutParam,Q_min,Q_max,ymin_in,ymax_in)
+  fAtNodes(i)=2*qTInter*Xsec_Qint_Yint(p,process,incCut,CutParam,Q_min,Q_max,ymin_in,ymax_in,isW)
 
   !!!!! ----(2) logarithm
   !qTInter=scaleL*(exp(diffAB*ChNodes(i)+sumAB)-1)
   !var=kinematicArray(qTInter,s_in,(Q_min+Q_max)/2,(ymin_in+ymax_in)/2)
-  !fAtNodes(i)=2*qTInter*(qTInter+scaleL)*Xsec_Qint_Yint(var,process,incCut,CutParam,Q_min,Q_max,ymin_in,ymax_in)
+  !fAtNodes(i)=2*qTInter*(qTInter+scaleL)*Xsec_Qint_Yint(var,process,incCut,CutParam,Q_min,Q_max,ymin_in,ymax_in,isW)
 end do
 
 !!!! multiply by the interpolation matrix
