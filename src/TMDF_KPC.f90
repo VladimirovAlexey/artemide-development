@@ -3,7 +3,7 @@
 !
 !    Evaluation of the convolution integral for DY TMD cross-section with KPC
 !
-!    if you use this module please, quote 2307.13054
+!    if you use this module please, quote 2307.13054, 2510.14496?
 !
 !    ver 3.0: created (AV, 07.09.2023)
 !    ver 3.03: optimization of integration algorithms (Sara&Oscar, 14.01.2026)
@@ -30,7 +30,7 @@ private
 
 !!!!!! 1=accurate but slow
 !!!!!! 2=fast but not accurate
-#define INTEGRATION_MODE 2
+#define INTEGRATION_MODE 1
 
 character (len=8),parameter :: moduleName="TMDF-KPC"
 character (len=5),parameter :: version="v3.06"
@@ -397,7 +397,7 @@ function KPC_DYconv(Q2,qT_in,x1,x2,mu,proc1)
     ! KPC_DYconv=Integrate_SA(Integrand_forAlpha,0._dp,piHalf,toleranceINT)
 
     ! Second version, integral over theta (0,pi), then over omega (-1,1)
-    KPC_DYconv=Integrate_SA(Integrand_forOmega,-1._dp,1._dp,toleranceINT)
+    KPC_DYconv=Integrate_GK(Integrand_forOmega,-1._dp,1._dp,toleranceINT)
 
 #elif INTEGRATION_MODE==2
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -475,7 +475,7 @@ function INT_overALPHA(Q2,tau2,deltaT,x1,x2,mu,proc1,theta)
     integer,intent(in),dimension(1:3)::proc1
     real(dp)::INT_overALPHA
 
-    INT_overALPHA=Integrate_SA(Integrand_forALPHA,0._dp,piHalf,toleranceINT)
+    INT_overALPHA=Integrate_GK(Integrand_forALPHA,0._dp,piHalf,toleranceINT)
 
 contains
 
@@ -520,8 +520,8 @@ function INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,alpha)
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !!!   Adaptive/Recommended for computing observables
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    INT_overTHETA=Integrate_SA(Integrand_forTHETA,0._dp,pi,toleranceINT)
-    !INT_overTHETA=Integrate_GK(Integrand_forTHETA,0._dp,pi,toleranceINT)
+    !INT_overTHETA=Integrate_SA(Integrand_forTHETA,0._dp,pi,toleranceINT)
+    INT_overTHETA=Integrate_GK(Integrand_forTHETA,0._dp,pi,toleranceINT)
 
 #elif INTEGRATION_MODE==2
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

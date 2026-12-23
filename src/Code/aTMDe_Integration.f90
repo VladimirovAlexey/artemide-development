@@ -1,5 +1,5 @@
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-!			arTeMiDe 2.04
+!			arTeMiDe 3.06
 !
 !	The module that contains standard integration routines (mainly used for bin integration)
 !       the main difference from library routines is the absence of checks (boundaries, etc.), 
@@ -12,6 +12,8 @@
 !       G7: 7-point Gauss
 !       K15: 15-point Kronrod
 !       GK: Adaptive Gauss Kronrod 7/15
+!
+!   ver.3.06 : Updated treatment of zero and tolerance (AV, 23.12.2026)
 !
 !				A.Vladimirov (17.04.2020)
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -46,9 +48,15 @@ real(dp),dimension(1:5,1:5),parameter::SA5_2D_w=reshape((/1._dp,4._dp,2._dp,4._d
 real(dp), parameter, dimension(1:3) :: Xi_g3 = (/-sqrt(0.6_dp),0._dp,sqrt(0.6_dp)/)
 real(dp), parameter, dimension(1:3) :: Wi_g3 = (/5._dp/9._dp,8._dp/9._dp,5._dp/9._dp/)
 
+!!!  module level parameters, hard coded.
 !!! This is parameter to which the integral is compared.
-!!! if absolute value of integral <zero. Its returned (otherwise, there could be infinite loop of precision)
+!!! For some integrals, if absolute value of integral <zero. Its returned (otherwise, there could be infinite loop of precision)
 real(dp),parameter:: zero=10.d-8
+!!! GK integrals needs extra protection from noise
+real(dp),parameter:: zeroGK=10.d-12
+!!! maximum depth of the recursion for adaptive integrals.
+!!! Once reached, the integral stops
+integer,parameter:: maxDepthAdaptive=30
 
 contains
 
@@ -140,15 +148,16 @@ function Integrate_SA(f,xMin,xMax,tolerance)
     f5=f(xMax)
     
     !!! the error parameter is weighted with the approximate integral size
-    eps=tolerance*abs(delta*(f1+4._dp*f2+2._dp*f3+4._dp*f4+f5)/12._dp)
+    eps=tolerance*abs(delta)*(abs(f1)+4._dp*abs(f2)+2._dp*abs(f3)+4._dp*abs(f4)+abs(f5))/12._dp
         
-    Integrate_SA=SA_Rec(f,xMin,x2,x3,f1,f2,f3,eps)+SA_Rec(f,x3,x4,xMax,f3,f4,f5,eps)
+    Integrate_SA=SA_Rec(f,xMin,x2,x3,f1,f2,f3,eps,tolerance,1)+SA_Rec(f,x3,x4,xMax,f3,f4,f5,eps,tolerance,1)
     
 end function Integrate_SA
 
-recursive function SA_Rec(f,x1,x3,x5,f1,f3,f5,eps) result(res)
+recursive function SA_Rec(f,x1,x3,x5,f1,f3,f5,eps,tolerance,depth) result(res)
     procedure(func_1D)::f
-    real(dp),intent(in)::x1,x3,x5,f1,f3,f5,eps
+    real(dp),intent(in)::x1,x3,x5,f1,f3,f5,eps,tolerance
+    integer,intent(in)::depth
     real(dp)::x2,x4,f2,f4,res,value15,value135
     
     x2=(x1+x3)/2._dp
@@ -159,8 +168,8 @@ recursive function SA_Rec(f,x1,x3,x5,f1,f3,f5,eps) result(res)
     value15=(x5-x1)*(f1+4._dp*f3+f5)/6._dp
     value135=(x5-x1)*(f1+4._dp*f2+2._dp*f3+4._dp*f4+f5)/12._dp
         
-    If(ABS(value135-value15)>eps) then
-        res=SA_Rec(f,x1,x2,x3,f1,f2,f3,eps)+SA_Rec(f,x3,x4,x5,f3,f4,f5,eps)
+    If(ABS(value135-value15)>max(eps,tolerance*abs(value135)) .and. depth<=maxDepthAdaptive) then
+        res=SA_Rec(f,x1,x2,x3,f1,f2,f3,eps,tolerance,depth+1)+SA_Rec(f,x3,x4,x5,f3,f4,f5,eps,tolerance,depth+1)
     else
         res=value135
     end if
@@ -201,20 +210,22 @@ function Integrate_SA_2D(f,xMin,xMax,yMin,yMax,tolerance)
 
     !!! the error parameter is weighted with the approximate integral size
     eps=tolerance*abs(16*deltaX*deltaY*rInt)
+    if(eps<zero) eps=zero
 
-    Integrate_SA_2D=SA2D_Rec(f,xMin,x2,x3,yMin,y2,y3,ff(1:3,1:3),eps)&
-                    +SA2D_Rec(f,x3,x4,xMax,yMin,y2,y3,ff(3:5,1:3),eps)&
-                    +SA2D_Rec(f,xMin,x2,x3,y3,y4,yMax,ff(1:3,3:5),eps)&
-                    +SA2D_Rec(f,x3,x4,xMax,y3,y4,yMax,ff(3:5,3:5),eps)
+    Integrate_SA_2D=SA2D_Rec(f,xMin,x2,x3,yMin,y2,y3,ff(1:3,1:3),eps,1)&
+                    +SA2D_Rec(f,x3,x4,xMax,yMin,y2,y3,ff(3:5,1:3),eps,1)&
+                    +SA2D_Rec(f,xMin,x2,x3,y3,y4,yMax,ff(1:3,3:5),eps,1)&
+                    +SA2D_Rec(f,x3,x4,xMax,y3,y4,yMax,ff(3:5,3:5),eps,1)
 
 end function Integrate_SA_2D
 
-recursive function SA2D_Rec(f,x1,x3,x5,y1,y3,y5,fIn,eps) result(res)
+recursive function SA2D_Rec(f,x1,x3,x5,y1,y3,y5,fIn,eps,depth) result(res)
     procedure(func_2D)::f
     real(dp),dimension(1:3,1:3),intent(in)::fIn
     real(dp),intent(in)::x1,x3,x5,y1,y3,y5,eps
     real(dp)::res,x2,x4,y2,y4,value3,value5
     real(dp),dimension(1:5,1:5)::ff
+    integer,intent(in)::depth
 
     x2=(x1+x3)/2._dp
     x4=(x3+x5)/2._dp
@@ -231,11 +242,11 @@ recursive function SA2D_Rec(f,x1,x3,x5,y1,y3,y5,fIn,eps) result(res)
     value3=(x5-x1)*(y5-y1)*sum(fIn*SA3_2D_w)
     value5=(x5-x1)*(y5-y1)*sum(ff*SA5_2D_w)
 
-    If(ABS(value5-value3)>eps) then
-        res=SA2D_Rec(f,x1,x2,x3,y1,y2,y3,ff(1:3,1:3),eps)&
-                    +SA2D_Rec(f,x3,x4,x5,y1,y2,y3,ff(3:5,1:3),eps)&
-                    +SA2D_Rec(f,x1,x2,x3,y3,y4,y5,ff(1:3,3:5),eps)&
-                    +SA2D_Rec(f,x3,x4,x5,y3,y4,y5,ff(3:5,3:5),eps)
+    If(ABS(value5-value3)>eps .and. depth<=maxDepthAdaptive) then
+        res=SA2D_Rec(f,x1,x2,x3,y1,y2,y3,ff(1:3,1:3),eps,depth+1)&
+                    +SA2D_Rec(f,x3,x4,x5,y1,y2,y3,ff(3:5,1:3),eps,depth+1)&
+                    +SA2D_Rec(f,x1,x2,x3,y3,y4,y5,ff(1:3,3:5),eps,depth+1)&
+                    +SA2D_Rec(f,x3,x4,x5,y3,y4,y5,ff(3:5,3:5),eps,depth+1)
     else
         res=value5
     end if
@@ -369,7 +380,7 @@ function Integrate_GK(f,xMin,xMax,tolerance)
     procedure(func_1D)::f
     real(dp)::Integrate_GK
     real(dp),intent(in)::xMin,xMax,tolerance
-    real(dp)::delta,av,g7,k15,eps,fI
+    real(dp)::delta,av,g7,k15,kAbs,eps,fI
     integer::i
 
     delta=(xMax-xMin)/2._dp
@@ -377,27 +388,29 @@ function Integrate_GK(f,xMin,xMax,tolerance)
     
     g7=0._dp
     k15=0._dp
+    kAbs=0._dp
     do i=1,15
         fI=f(Xi_k15(i)*delta+av)
         g7=g7+Wi_g7(i)*fI
         k15=k15+Wi_k15(i)*fI
+        kAbs=kAbs+Wi_k15(i)*abs(fI)
     end do
     
-    eps=delta*abs(k15)*tolerance
-
-    if(abs(eps)<zero) eps=zero
+    eps=delta*kAbs*tolerance
+    if(eps<zeroGK) eps=zeroGK
     
     if(delta*abs(k15-g7)>eps) then
-        Integrate_GK=GK_Rec(f,xMin,av,eps)+GK_Rec(f,av,xMax,eps)
+        Integrate_GK=GK_Rec(f,xMin,av,eps,tolerance,1)+GK_Rec(f,av,xMax,eps,tolerance,1)
     else
         Integrate_GK=delta*k15
     end if
 end function Integrate_GK
 
-recursive function GK_Rec(f,xMin,xMax,eps) result(res)
+recursive function GK_Rec(f,xMin,xMax,eps,tolerance,depth) result(res)
     procedure(func_1D)::f
     real(dp)::res
-    real(dp),intent(in)::xMin,xMax,eps
+    real(dp),intent(in)::xMin,xMax,eps,tolerance
+    integer,intent(in)::depth
     real(dp)::delta,av,g7,k15,fI
     integer::i
 
@@ -412,8 +425,8 @@ recursive function GK_Rec(f,xMin,xMax,eps) result(res)
         k15=k15+Wi_k15(i)*fI
     end do
 
-    if(delta*abs(k15-g7)>eps) then
-        res=GK_Rec(f,xMin,av,eps)+GK_Rec(f,av,xMax,eps)
+    if(delta*abs(k15-g7)>max(eps,tolerance*delta*abs(k15)) .and. depth<=maxDepthAdaptive) then
+        res=GK_Rec(f,xMin,av,eps,tolerance,depth+1)+GK_Rec(f,av,xMax,eps,tolerance,depth+1)
     else
         res=delta*k15
     end if
@@ -464,16 +477,17 @@ function Integrate_GK_array5(f,xMin,xMax,tolerance)
     if(ISconvergent) then
         Integrate_GK_array5=delta*k15                
     else
-        Integrate_GK_array5=GK_array5_Rec(f,xMin,av,eps)+GK_array5_Rec(f,av,xMax,eps)
+        Integrate_GK_array5=GK_array5_Rec(f,xMin,av,eps,1)+GK_array5_Rec(f,av,xMax,eps,1)
     end if
     
 end function Integrate_GK_array5
 
-recursive function GK_array5_Rec(f,xMin,xMax,eps) result(res)
+recursive function GK_array5_Rec(f,xMin,xMax,eps,depth) result(res)
     real(dp),dimension(-5:5)::res
     procedure(func_1D_array5)::f
     real(dp),intent(in)::xMin,xMax
     real(dp),dimension(-5:5),intent(in)::eps
+    integer,intent(in)::depth
     real(dp)::delta,av
     real(dp),dimension(-5:5)::g7,k15,fI
     integer::i
@@ -499,10 +513,10 @@ recursive function GK_array5_Rec(f,xMin,xMax,eps) result(res)
        end if
     end do
     
-    if(ISconvergent) then
+    if(ISconvergent .or. depth>maxDepthAdaptive) then
         res=delta*k15                
     else
-        res=GK_array5_Rec(f,xMin,av,eps)+GK_array5_Rec(f,av,xMax,eps)
+        res=GK_array5_Rec(f,xMin,av,eps,depth+1)+GK_array5_Rec(f,av,xMax,eps,depth+1)
     end if
     
 end function GK_array5_Rec
@@ -518,7 +532,7 @@ function Integrate_GK2041(f,xMin,xMax,tolerance)
     procedure(func_1D)::f
     real(dp)::Integrate_GK2041
     real(dp),intent(in)::xMin,xMax,tolerance
-    real(dp)::delta,av,g20,k41,eps,fI
+    real(dp)::delta,av,g20,k41,kAbs,eps,fI
     integer::i
 
     delta=(xMax-xMin)/2._dp
@@ -531,29 +545,32 @@ function Integrate_GK2041(f,xMin,xMax,tolerance)
 
     g20=0._dp
     k41=0._dp
+    kAbs=0._dp
     do i=1,41
         fI=f(Xi_k41(i)*delta+av)
         g20=g20+Wi_g20(i)*fI
         k41=k41+Wi_k41(i)*fI
+        kAbs=kAbs+Wi_k41(i)*abs(fI)
     end do
 
-    eps=delta*abs(k41)*tolerance
-    if(abs(eps)<zero) eps=zero
+    eps=delta*kAbs*tolerance
+    if(eps<zeroGK) eps=zeroGK
 
-    if(abs(delta*k41)<zero) then
+    if(abs(delta*k41)<zeroGK) then
         Integrate_GK2041=delta*k41
     else if(delta*abs(k41-g20)>eps) then
-        Integrate_GK2041=GK2041_Rec(f,xMin,av,eps)+GK2041_Rec(f,av,xMax,eps)
+        Integrate_GK2041=GK2041_Rec(f,xMin,av,eps,1)+GK2041_Rec(f,av,xMax,eps,1)
     else
         Integrate_GK2041=delta*k41
     end if
 
 end function Integrate_GK2041
 
-recursive function GK2041_Rec(f,xMin,xMax,eps) result(res)
+recursive function GK2041_Rec(f,xMin,xMax,eps,depth) result(res)
     procedure(func_1D)::f
     real(dp)::res
     real(dp),intent(in)::xMin,xMax,eps
+    integer,intent(in)::depth
     real(dp)::delta,av,g20,k41,fI
     integer::i
 
@@ -573,10 +590,10 @@ recursive function GK2041_Rec(f,xMin,xMax,eps) result(res)
         k41=k41+Wi_k41(i)*fI
     end do
 
-    if(abs(delta*k41)<zero) then
+    if(abs(delta*k41)<zeroGK .or. depth>maxDepthAdaptive) then
         res=delta*k41
     else if(delta*abs(k41-g20)>eps) then
-        res=GK2041_Rec(f,xMin,av,eps)+GK2041_Rec(f,av,xMax,eps)
+        res=GK2041_Rec(f,xMin,av,eps,depth+1)+GK2041_Rec(f,av,xMax,eps,depth+1)
     else
         res=delta*k41
     end if
@@ -646,20 +663,21 @@ function Integrate2D_Stroud35_55(f,x1,x2,y1,y2,tolerance)
         f12=f(x2,y0)
         f13=f(x0,y1)
 
-        Integrate2D_Stroud35_55= Integrate2D_Stroud35_55_Rec(f,x1,x0,y1,y0,f1 ,f10,f0 ,f13,eps) &
-                                +Integrate2D_Stroud35_55_Rec(f,x1,x0,y0,y2,f10,f2 ,f11,f0 ,eps) &
-                                +Integrate2D_Stroud35_55_Rec(f,x0,x2,y0,y2,f0 ,f11,f3 ,f12,eps) &
-                                +Integrate2D_Stroud35_55_Rec(f,x0,x2,y1,y0,f13,f0 ,f12,f4 ,eps)
+        Integrate2D_Stroud35_55= Integrate2D_Stroud35_55_Rec(f,x1,x0,y1,y0,f1 ,f10,f0 ,f13,eps,1) &
+                                +Integrate2D_Stroud35_55_Rec(f,x1,x0,y0,y2,f10,f2 ,f11,f0 ,eps,1) &
+                                +Integrate2D_Stroud35_55_Rec(f,x0,x2,y0,y2,f0 ,f11,f3 ,f12,eps,1) &
+                                +Integrate2D_Stroud35_55_Rec(f,x0,x2,y1,y0,f13,f0 ,f12,f4 ,eps,1)
     else
         Integrate2D_Stroud35_55=c55
     end if
 
 end function Integrate2D_Stroud35_55
 
-recursive function Integrate2D_Stroud35_55_Rec(f,x1,x2,y1,y2,f1,f2,f3,f4,eps) result(res)
+recursive function Integrate2D_Stroud35_55_Rec(f,x1,x2,y1,y2,f1,f2,f3,f4,eps,depth) result(res)
     procedure(func_2D)::f
     real(dp)::res
     real(dp),intent(in)::x1,x2,y1,y2,eps,f1,f2,f3,f4
+    integer,intent(in)::depth
 
     real(dp)::x0,y0,dx,dy,f0,ff,f10,f11,f12,f13
     real(dp),parameter::r=Sqrt(0.1_dp)
@@ -680,7 +698,7 @@ recursive function Integrate2D_Stroud35_55_Rec(f,x1,x2,y1,y2,f1,f2,f3,f4,eps) re
     c35=(8*f0+f1+f2+f3+f4)*dx*dy/12
     c55=(-8*f0+f1+f2+f3+f4+10*ff)*dx*dy/36
 
-    if(abs(c55)<zero) then
+    if(abs(c55)<zero .or. depth>maxDepthAdaptive) then
         res=c55
     else if(abs(c55-c35)>eps) then
         !!!! these are extra point twhich are common for following integrals
@@ -689,10 +707,10 @@ recursive function Integrate2D_Stroud35_55_Rec(f,x1,x2,y1,y2,f1,f2,f3,f4,eps) re
         f12=f(x2,y0)
         f13=f(x0,y1)
 
-        res= Integrate2D_Stroud35_55_Rec(f,x1,x0,y1,y0,f1 ,f10,f0 ,f13,eps) &
-                                +Integrate2D_Stroud35_55_Rec(f,x1,x0,y0,y2,f10,f2 ,f11,f0 ,eps) &
-                                +Integrate2D_Stroud35_55_Rec(f,x0,x2,y0,y2,f0 ,f11,f3 ,f12,eps) &
-                                +Integrate2D_Stroud35_55_Rec(f,x0,x2,y1,y0,f13,f0 ,f12,f4,eps)
+        res= Integrate2D_Stroud35_55_Rec(f,x1,x0,y1,y0,f1 ,f10,f0 ,f13,eps,depth+1) &
+                                +Integrate2D_Stroud35_55_Rec(f,x1,x0,y0,y2,f10,f2 ,f11,f0 ,eps,depth+1) &
+                                +Integrate2D_Stroud35_55_Rec(f,x0,x2,y0,y2,f0 ,f11,f3 ,f12,eps,depth+1) &
+                                +Integrate2D_Stroud35_55_Rec(f,x0,x2,y1,y0,f13,f0 ,f12,f4,eps,depth+1)
     else
         res=c55
     end if
@@ -763,20 +781,21 @@ function Integrate2D_Stroud35_56(f,x1,x2,y1,y2,tolerance)
         Integrate2D_Stroud35_56=c56
     else if(abs(c56-c35)>eps) then
 
-        Integrate2D_Stroud35_56=    Integrate2D_Stroud35_56_Rec(f,x1,x0,y1,y0,f1,g1,f0,g4,h1,eps) &
-                                +Integrate2D_Stroud35_56_Rec(f,x1,x0,y0,y2,g1,f2,g2,f0,h2,eps) &
-                                +Integrate2D_Stroud35_56_Rec(f,x0,x2,y0,y2,f0,g2,f3,g3,h3,eps) &
-                                +Integrate2D_Stroud35_56_Rec(f,x0,x2,y1,y0,g4,f0,g3,f4,h4,eps)
+        Integrate2D_Stroud35_56=    Integrate2D_Stroud35_56_Rec(f,x1,x0,y1,y0,f1,g1,f0,g4,h1,eps,1) &
+                                +Integrate2D_Stroud35_56_Rec(f,x1,x0,y0,y2,g1,f2,g2,f0,h2,eps,1) &
+                                +Integrate2D_Stroud35_56_Rec(f,x0,x2,y0,y2,f0,g2,f3,g3,h3,eps,1) &
+                                +Integrate2D_Stroud35_56_Rec(f,x0,x2,y1,y0,g4,f0,g3,f4,h4,eps,1)
     else
         Integrate2D_Stroud35_56=c56
     end if
 
 end function Integrate2D_Stroud35_56
 
-recursive function Integrate2D_Stroud35_56_Rec(f,x1,x2,y1,y2,f1,f2,f3,f4,f0,eps) result(res)
+recursive function Integrate2D_Stroud35_56_Rec(f,x1,x2,y1,y2,f1,f2,f3,f4,f0,eps,depth) result(res)
     procedure(func_2D)::f
     real(dp)::res
     real(dp),intent(in)::x1,x2,y1,y2,eps,f1,f2,f3,f4,f0
+    integer,intent(in)::depth
 
     real(dp)::x0,y0,dx,dy,dx4,dy4,g1,g2,g3,g4,h1,h2,h3,h4
     real(dp)::c56,c35
@@ -804,13 +823,13 @@ recursive function Integrate2D_Stroud35_56_Rec(f,x1,x2,y1,y2,f1,f2,f3,f4,f0,eps)
     c56=(2*(f0+g1+g2+g3+g4)+0.75_dp*(f1+f2+f3+f4)+8*(h1+h2+h3+h4))*dx*dy/45
     c35=(8*f0+f1+f2+f3+f4)*dx*dy/12
 
-    if(abs(c56)<zero) then
+    if(abs(c56)<zero .or. depth>maxDepthAdaptive) then
         res=c56
     else if(abs(c56-c35)>eps) then
-        res=    Integrate2D_Stroud35_56_Rec(f,x1,x0,y1,y0,f1,g1,f0,g4,h1,eps) &
-                +Integrate2D_Stroud35_56_Rec(f,x1,x0,y0,y2,g1,f2,g2,f0,h2,eps) &
-                +Integrate2D_Stroud35_56_Rec(f,x0,x2,y0,y2,f0,g2,f3,g3,h3,eps) &
-                +Integrate2D_Stroud35_56_Rec(f,x0,x2,y1,y0,g4,f0,g3,f4,h4,eps)
+        res=    Integrate2D_Stroud35_56_Rec(f,x1,x0,y1,y0,f1,g1,f0,g4,h1,eps,depth+1) &
+                +Integrate2D_Stroud35_56_Rec(f,x1,x0,y0,y2,g1,f2,g2,f0,h2,eps,depth+1) &
+                +Integrate2D_Stroud35_56_Rec(f,x0,x2,y0,y2,f0,g2,f3,g3,h3,eps,depth+1) &
+                +Integrate2D_Stroud35_56_Rec(f,x0,x2,y1,y0,g4,f0,g3,f4,h4,eps,depth+1)
     else
         res=c56
     end if

@@ -73,43 +73,80 @@ function FNP(x,bT,hadron,lambdaNP)
     real(dp)::FNP0,FNP1,FNP2,FNP3
     real(dp)::bb,w1,w2,Fmain
 
-    bb=bT**2/x**2
-    !!ART25
-    if(hadron==1 .or. hadron==3) then
+!     bb=bT**2/x**2
+!     !!ART25
+!     if(hadron==1 .or. hadron==3) then
+!         !!! pion
+!         Fmain=1._dp/cosh(lambdaNP(1)*bT/x)
+!         !!! u
+!         FNP1=(1+lambdaNP(2)*bb)*Fmain
+!         !!! dbar
+!         FNP2=(1+lambdaNP(3)*bb)*Fmain
+!         !!! sea
+!         FNP0=(1+lambdaNP(4)*bb)*Fmain
+!         !!! uBar
+!         FNP3=(1+lambdaNP(9)*bb)*Fmain
+!
+!         if(hadron==1) FNP=(/FNP0,FNP0,FNP0,FNP3,FNP2, Fmain  ,FNP0,FNP1,FNP0,FNP0,FNP0/) !!!! pion+ [u dBar]
+!         if(hadron==3) FNP=(/FNP0,FNP0,FNP0,FNP1,FNP0, Fmain  ,FNP2,FNP3,FNP0,FNP0,FNP0/) !!!! pion- [d uBar]
+!     else if(hadron==2 .or. hadron==4) then
+!         !!! kaon
+!         Fmain=1._dp/cosh(lambdaNP(5)*bT/x)
+!         !!! u
+!         FNP1=(1+lambdaNP(6)*bb)*Fmain
+!         !!! sbar
+!         FNP2=(1+lambdaNP(7)*bb)*Fmain
+!         !!! sea
+!         FNP0=(1+lambdaNP(8)*bb)*Fmain
+!         !!! uBar
+!         FNP3=(1+lambdaNP(10)*bb)*Fmain
+!
+!         if(hadron==2) FNP=(/FNP0,FNP0,FNP2,FNP3,FNP0, Fmain ,FNP0,FNP1,FNP0,FNP0,FNP0/) !!!! kaon+ [u sBar]
+!         if(hadron==4) FNP=(/FNP0,FNP0,FNP0,FNP1,FNP0, Fmain ,FNP0,FNP3,FNP2,FNP0,FNP0/) !!!! kaon- [s uBar]
+!     else
+!         FNP=1._dp/cosh(lambdaNP(1)*bT/x)*(/1.d0,1.d0,1.d0,1.d0,1.d0,0.d0,1.d0,1.d0,1.d0,1.d0,1.d0/)
+!     end if
+
+    if(hadron==1) then
         !!! pion
-        Fmain=1._dp/cosh(lambdaNP(1)*bT/x)
-        !!! u
-        FNP1=(1+lambdaNP(2)*bb)*Fmain
-        !!! dbar
-        FNP2=(1+lambdaNP(3)*bb)*Fmain
-        !!! sea
-        FNP0=(1+lambdaNP(4)*bb)*Fmain
-        !!! uBar
-        FNP3=(1+lambdaNP(9)*bb)*Fmain
+        !!! u=dbar
+!         FNP1=1._dp/cosh((lambdaNP(1)*(1-x)/x+lambdaNP(5))*bT)
+!         !!! d=ubar
+!         FNP2=1._dp/cosh((lambdaNP(2)*(1-x)/x+lambdaNP(5))*bT)
+!         !!! sea
+!         FNP3=1._dp/cosh((lambdaNP(3)*(1-x)/x+lambdaNP(5))*bT)
 
-        if(hadron==1) FNP=(/FNP0,FNP0,FNP0,FNP3,FNP2, Fmain  ,FNP0,FNP1,FNP0,FNP0,FNP0/) !!!! pion+ [u dBar]
-        if(hadron==3) FNP=(/FNP0,FNP0,FNP0,FNP1,FNP0, Fmain  ,FNP2,FNP3,FNP0,FNP0,FNP0/) !!!! pion- [d uBar]
-    else if(hadron==2 .or. hadron==4) then
+!         FNP=(/FNP3,FNP3,FNP3,FNP2,FNP1, exp(-10*bT)  ,FNP2,FNP1,FNP3,FNP3,FNP3/) !!!! pion+ [u dBar]
+        !FNP3=mixProfile(lambdaNP(1)*(1-x)**lambdaNP(2)/x,bT,lambdaNP(3))
+        FNP3=1._dp/cosh((lambdaNP(1)*x+(1-x)*lambdaNP(2))/x*bT)
+        FNP=(/FNP3,FNP3,FNP3,FNP3,FNP3, exp(-10*bT)  ,FNP3,FNP3,FNP3,FNP3,FNP3/) !!!! pion+ [u dBar]
+
+    else if(hadron==2) then
         !!! kaon
-        Fmain=1._dp/cosh(lambdaNP(5)*bT/x)
         !!! u
-        FNP1=(1+lambdaNP(6)*bb)*Fmain
-        !!! sbar
-        FNP2=(1+lambdaNP(7)*bb)*Fmain
-        !!! sea
-        FNP0=(1+lambdaNP(8)*bb)*Fmain
-        !!! uBar
-        FNP3=(1+lambdaNP(10)*bb)*Fmain
-
-        if(hadron==2) FNP=(/FNP0,FNP0,FNP2,FNP3,FNP0, Fmain ,FNP0,FNP1,FNP0,FNP0,FNP0/) !!!! kaon+ [u sBar]
-        if(hadron==4) FNP=(/FNP0,FNP0,FNP0,FNP1,FNP0, Fmain ,FNP0,FNP3,FNP2,FNP0,FNP0/) !!!! kaon- [s uBar]
+!         FNP1=1._dp/cosh((lambdaNP(6)*(1-x)/x+lambdaNP(10))*bT)
+!         !!! sbar
+!         FNP2=1._dp/cosh((lambdaNP(7)*(1-x)/x+lambdaNP(10))*bT)
+!         !!! rest
+!         FNP3=1._dp/cosh((lambdaNP(8)*(1-x)/x+lambdaNP(10))*bT)
+!
+!         FNP=(/FNP3,FNP3,FNP2,FNP3,FNP3,  exp(-10*bT), FNP3,FNP1,FNP3,FNP3,FNP3/) !!!! kaon+ [u sBar]
+        !FNP3=mixProfile(lambdaNP(6)*(1-x)**lambdaNP(7)/x,bT,lambdaNP(8))
+        FNP3=1._dp/cosh((lambdaNP(6)*x+(1-x)*lambdaNP(7))/x*bT)
+        FNP=(/FNP3,FNP3,FNP3,FNP3,FNP3, exp(-10*bT)  ,FNP3,FNP3,FNP3,FNP3,FNP3/) !!!! kaon+ [u sBar]
     else
         FNP=1._dp/cosh(lambdaNP(1)*bT/x)*(/1.d0,1.d0,1.d0,1.d0,1.d0,0.d0,1.d0,1.d0,1.d0,1.d0,1.d0/)
     end if
 
 
 end function FNP
-  
+
+pure function mixProfile(w,bT,a1)
+real(dp),intent(in)::w,bT,a1
+real(dp)::mixProfile
+mixProfile=1._dp/cosh(w*bT/sqrt(a1))**(a1)
+end function mixProfile
+
 !!!! This is the function b* that enters the logarithms of coefficient function
 !!!! at small-b it should be ~b to match the collinear regime
 !!!! at large-b it is a part of model

@@ -150,7 +150,7 @@ subroutine TMDX_SIDIS_1pt_Initialize(file,prefix)
     call MoveTO(51,'*p2  ')
     read(51,*) useKPC
     if(outputLevel>1 .and. useKPC) write(*,*) color('    artemide.'//trim(moduleName)//': using TMD factorization with KPC',c_cyan)
-    if(outputLevel>1 .and. useKPC) write(*,*) color('                      Please, cite [2307.13054]',c_cyan)
+    if(outputLevel>1 .and. useKPC) write(*,*) color('                      Please, cite [2510.14496]',c_cyan)
     if(outputLevel>1 .and. .not.(useKPC)) &
       write(*,*) color('    artemide.'//trim(moduleName)//': using TMD factorization at LP',c_cyan)
 
