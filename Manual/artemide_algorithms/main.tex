@@ -9,7 +9,7 @@
 %%%     1) copy the folder of any chapter, rename the folder and the tex-file
 %%%     2) add \subfile{Name/Name} below
 %%%
-%%% Packages and commands are in preamble.tex. Bibliography is shared with the manual.
+%%% Packages and commands are in preamble.tex. Bibliography is in bibfile.bib.
 %%% The class revtex4 has no \chapter, so the top level of a chapter is \section
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \documentclass[prd,nofootinbib,eqsecnum,final]{revtex4}
@@ -40,6 +40,6 @@ Each section is devoted to a single algorithm, and can be read independently. In
 \subfile{KPC_convolution/KPC_convolution}
 
 %%%%%%%%%%%%%%%%%%%%%%%% BIBLIOGRAPHY %%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\bibliography{../artemide/bibfile}
+\bibliography{bibfile}
 
 \end{document}

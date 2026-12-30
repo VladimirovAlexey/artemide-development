@@ -1,15 +1,15 @@
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !            arTeMiDe 3.06
 !
-!    Evaluation of the convolution integral for DY TMD cross-section with KPC
+!    Evaluation of the convolution integral for DY and SIDIS TMD cross-section with KPC
 !
-!    if you use this module please, quote 2307.13054, 2510.14496?
+!    if you use this module please, quote 2307.13054, 2510.14496
 !
 !    ver 3.0: created (AV, 07.09.2023)
 !    ver 3.03: optimization of integration algorithms (Sara&Oscar, 14.01.2026)
 !    ver 3.04: fixing various issues (AV, 26.06.2026)
 !    ver 3.06: Update to use of side=1,2 in TMDpairs (AV: 14.12.2026)
-!    ver 3.06: DY convolution is rewritten in elliptic coordinates (AV: 30.12.2026)
+!    ver 3.06: DY & SIDIS convolutions are rewritten in elliptic coordinates (AV: 30.12.2026)
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 module TMDF_KPC
 use aTMDe_Numerics
@@ -69,7 +69,7 @@ integer::LocalCounter=0
 ! parameter of TMD proportionality
 real(dp)::M2=1._dp
 real(dp)::Mh=1._dp
-!!! typical width of TMD [GeV], used only to distribute integration points in KPC_DYconv
+!!! typical width of TMD [GeV], used only to distribute integration points in KPC_DY/SIDISconv
 real(dp),parameter::Mwidth=1._dp
 
 
@@ -472,7 +472,7 @@ function Integrand_forNU(nu)
     !!!! momentum fractions of TMDs
     xi1=x1/2*(1+qT*rootPQ*cNU/tau2+sqrtLam)
     xi2=x2/2*(1-qT*rootPQ*cNU/tau2+sqrtLam)
-    !!!! K1 and K2 are k1^2 and k2^2. They are protected from being too close to zero
+    !!!! K1 and K2 are k1^2 and k2^2. K1 and K2 are protected from being too close to zero
     K1=(rootPQ+qT*cNU)**2/4
     K2=(rootPQ-qT*cNU)**2/4
 
@@ -500,203 +500,189 @@ end function INT_overNU
 !!!----------------------------------- SIDIS PART ---------------------------------------------------
 !!!--------------------------------------------------------------------------------------------------
 
-!!!--------------------------------------------------------------------------------------------------
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !!! Function that computes the integral for KPC convolution in SIDIS
 !!! proc1 = (int,int,int) is the process def for TMD*TMD, and for the integral kernel
 !!! Q2, qT, x1, z1, vareps and mu are the usual SIDIS variables
 !!! NOTE: that Q2 is SIDIS kinematic variable, and mu is the factorization scale
-
-!!! The integral is 2D, over theta and delta (which are complicated combinations)
-!!! First evaluate over theta (0,pi), then over delta (0,1)
-
-!!! ATTENTION: The integral has been updated in order to fit the KPCs.
-!!! We realized that the integration over delta was very slow because the integrand
-!!! was not particularly smooth and featured a peak that, depending on the values of Q and qT,
-!!! could become quite narrow. To address this, we implemented a change of
-!!! variables (described below) and began working with a new variable, omega, which ranges from –1 to 1.
-!!! In its final form, the integral is evaluated first over theta (0,pi) and then over omega (–1,1),
-!!! using the K21 integration method for both integrations.
-!!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-!!! NOTE: For computing observables that require this convolution integral, we recommend using an
-!!! adaptive method such as GK, since using K21 together with the new change of variables
-!!! sacrifices a bit of precision (though not too much) in order to prioritize speed.
+!!! THIS IS A SYMMETRIC VERSION (i.e. the integrand should depend only on cos(nu))
+!!!-----
+!!! The integral is 2D, over Delta=k1+k2 (k1 and k2 are transverse momenta of partons, k2-k1=qT).
+!!! It is computed in the elliptic coordinates (p,nu), with foci at k1=0 and k2=0 (same as for DY)
+!!!     Delta_parallel = -sqrt(p^2+qT^2) cos(nu),    Delta_perp = p sin(nu),
+!!! where parallel/perp is with respect to qT.
+!!! In these coordinates |k1|,|k2| = (sqrt(p^2+qT^2) +/- qT cos(nu))/2.
+!!! The boundary is xi=1, which gives p in (0,pMax(nu)), see Integrand_forNU. There TMDPDF vanishes.
+!!! The integrand is symmetric in nu, so the integral is over (0,pi) and doubled.
+!!!
+!!! First evaluate over p, then over nu (because pMax depends on nu).
+!!!
+!!! MODE 1: adaptive Gauss-Kronrod for both integrals
+!!! MODE 2: 11 equally spaced points for nu, and for p 41-point Kronrod at x1<0.1, or 20-point Gauss at x1>0.1
+!!!         (451 or 220 calls of TMD_pair).
+!!!         Typical precision is ~0.1%, in the worst cases ~1% at qT/Q<0.25, and ~2% at qT/Q=0.7.
+!!!         At small x and low Q it is limited by oscillations of s,c,b TMDs in kT (to be fixed).
+!!!         After it is fixed, check if 20-point Gauss is sufficient everywhere.
+!!!-----
 
 function KPC_SIDISconv(Q2, qT_in, x1, z1, vareps, mu, proc1)
     real(dp) :: KPC_SIDISconv
     real(dp), intent(in) :: Q2, x1, z1, mu, qT_in, vareps
     integer, intent(in), dimension(1:3) :: proc1
-    real(dp) :: tau2, dT, qT, x
-
-    real(dp) :: d,a,atan_a
+    real(dp) :: tau2,qT,qT2,cc,hC,hS
 
     if(.not.started) error stop ErrorString('KPC_SIDISconv is called but TMDF_KPC is not initialized.',moduleName)
 
-    if(qT_in < qTMIN) then
-        qT = qTMIN
+    !!!!! elementary checks
+    if(x1>=1d0 .or. z1>=1d0) then
+        KPC_SIDISconv=0d0
+        return
+    else if(convergenceLost) then
+        !!!in the case of lost convergence we return huge number (divergent xSec)
+        KPC_SIDISconv=1d10
+        return
+    end if
+
+    if(qT_in<qTMIN) then
+        qT=qTMIN
     else
-        qT = qT_in
+        qT=qT_in
     end if
 
     LocalCounter = 0
 
-    tau2 = Q2 - qT**2
-    dT = qT**2/tau2
-    x = x1*Q2/tau2
+    qT2=qT**2
+    tau2=Q2-qT2
 
-    !!!!! These are parameters of variable transformation for Delta (global for each call, so they are precomputed)
-    ! First case: "high" x -> the position of the peak needs to be corrected
-    if (x > 0.2d0) then
-        d=qT/Sqrt(Q2)+x*0.02d0*(Sqrt(Q2)/qT)**(0.3d0)
-        a=Sqrt(Q2)/qT!
-    ! Second case: "low" x -> the width of the peak needs to be corrected
-    else
-        d=qT/Sqrt(Q2)
-        a=qT/Sqrt(Q2)+5.1d0/(Sqrt(Q2)/qT)**(0.65d0)/x
-    end if
-    atan_a=atan(a)
+    !!! parameter of the change of variables p=cc*sinh(v).
+    !!! cc is the typical position of the peak in p (it influences only the precision, not the result)
+    cc=sqrt(Mwidth*(Mwidth+qT))
+    !!! parameters of the boundary xi=1 (see pMax in Integrand_forNU)
+    hC=2/x1-1
+    hS=2*sqrt(1-x1)/x1      !!! =sqrt(hC^2-1)
 
 #if INTEGRATION_MODE==1
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !!!   Adaptive implementations of the integral for computing observables
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    KPC_SIDISconv=Integrate_GK(Integrand_forDelta_th,-1._dp,1._dp,toleranceINT)
+    KPC_SIDISconv=Integrate_GK(Integrand_forNU,0._dp,pi,toleranceINT)
 
 #elif INTEGRATION_MODE==2
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !!!   Fixed-number of points implementations of the integral for fitting KPCs
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-    KPC_SIDISconv=Integrate_K21(Integrand_forDelta_th,-1._dp,1._dp)
+    !!!! the integrand depends only on cos(nu), i.e. it is periodic and symmetric.
+    !!!! For such functions equally spaced points converge exponentially (better than Gauss or Simpson).
+    !!!! With less than ~10 points the angular structure functions lose precision
+    KPC_SIDISconv=Integrate_Periodic(Integrand_forNU,0._dp,pi,11)
 
 #endif
 
-   if(ISNAN(KPC_SIDISconv) .or. KPC_SIDISconv>1d32) then
-   write(*,*) ErrorString('SIDIS structure function evaluated to '//numToStr(KPC_SIDISconv),moduleName)
-   write(*,*) 'x1,z1=',x1,z1,' process=',proc1, 'eps=',vareps
-   write(*,*) 'Q2=',Q2,'qT_in=',qT_in,'mu=',mu
+   if(ISNAN(KPC_SIDISconv) .or. abs(KPC_SIDISconv)>1d32) then
+    write(*,*) ErrorString('SIDIS structure function evaluated to '//numToStr(KPC_SIDISconv),moduleName)
+    write(*,*) 'x1,z1=',x1,z1,' process=',proc1, 'eps=',vareps
+    write(*,*) 'Q2=',Q2,'qT_in=',qT_in,'mu=',mu
 
-   call TMDF_KPC_convergenceISlost()
-   KPC_SIDISconv=1d10
+    call TMDF_KPC_convergenceISlost()
+    KPC_SIDISconv=1d10
    end if
 
 contains
 
-! ! Integral over Deltat over integral over theta
-! function Integrand_forDeltat2(Deltat)
-!     real(dp) :: Integrand_forDeltat2
-!     real(dp), intent(in) :: Deltat
-!
-!     Integrand_forDeltat2 = INT_overTHETA_SIDIS(Q2, tau2, dT, x1, z1, vareps, mu, proc1, Deltat)
-!
-! end function Integrand_forDeltat2
+!!! The integrand over nu. The boundary xi=1 corresponds to p=pMax(nu)
+!!!     sqrt(pMax^2+qT^2) = h qT cos(nu) + sqrt[(h^2-1)(tau^2+qT^2cos^2(nu))],    h=2/x1-1.
+function Integrand_forNU(nu)
+    real(dp)::Integrand_forNU
+    real(dp),intent(in)::nu
 
+    real(dp)::cNU,rootNU,rootMax,pMax
 
-!!! Integral over omega with a special change of variables that resolves the peak observed in delta.
-!!! NOTE: The implemented change of variables is the following:
-!!! omega = arctan[a (delta-d)/(delta(1-2d)+d)]/arctan[a], where d is the position of the peak and a is its width.
-!!! In addition, omega lies in [-1,1], and satisfies that omega = 0 <--> delta = d, meaning that,
-!!! after the change of variables the peak ends up roughly centered.
-!!! ATTENTION: The position and the width of the peak are, respectively and approximately, d = qT/Q and a = qT/Q,
-!!! but depending on the vaue of x, one of them needs to be slightly corrected.
-!!! After running many tests, we identified two different cases (see below in the code).
+    cNU=cos(nu)
+    rootNU=sqrt(tau2+qT2*cNU**2)
+    rootMax=hC*qT*cNU+hS*rootNU
+    pMax=sqrt((rootMax-qT)*(rootMax+qT))
 
-function Integrand_forDelta_th(omega)
-    real(dp) :: Integrand_forDelta_th
-    real(dp), intent(in) :: omega
-    real(dp) :: delta,tan_o,jacobian,denom
+    Integrand_forNU=INT_overP_SIDIS(Q2,tau2,qT,qT2,x1,z1,vareps,mu,proc1,cNU,rootNU,cc,asinh(pMax/cc))
 
-    tan_o=tan(omega*atan_a)
-    denom=a+(2*d-1)*tan_o
-
-    !!!! expression for delta as function of omega
-    delta=d*(a+tan_o)/denom
-    !!!
-    jacobian=2*a*(1-d)*d*atan_a*(1+tan_o**2)/denom**2
-
-!    if(ISNAN(delta)) then
-!     write(*,*) "---->",d,a,atan_a,tan_o,delta,jacobian
-!    end if
-
-    !Deltat = sqrt(Deltat2)
-    Integrand_forDelta_th = jacobian*INT_overTHETA_SIDIS(Q2, tau2, dT, x1, z1, vareps, mu, proc1, delta)
-    !write(*,"('{',F16.12,',',F16.8,'},')") Deltat,Integrand_forDeltat2
-
-end function Integrand_forDelta_th
+end function Integrand_forNU
 
 end function KPC_SIDISconv
 
-! Integral over theta at given Deltat
-function INT_overTHETA_SIDIS(Q2, tau2, dT, x1, z1, vareps, mu, proc1, Deltat)
-    real(dp), intent(in) :: Q2, tau2, dT, x1, z1, vareps, mu, Deltat
-    integer, intent(in), dimension(1:3) :: proc1
-    real(dp) :: INT_overTHETA_SIDIS
+!!! The integral over p in (0,pMax) at given nu
+!!! cNU=cos(nu), rootNU=sqrt(tau2+qT2*cos(nu)^2)
+!!! The integrand is peaked at small p, and pMax could be very large (~2Q/x). It is resolved by the change of variables
+!!!     p=cc*sinh(v),  v in (0,vm),  cc=sqrt(M(M+qT)),  vm=arcsinh(pMax/cc)
+!!! where M~1GeV is the typical width of TMD.
+function INT_overP_SIDIS(Q2,tau2,qT,qT2,x1,z1,vareps,mu,proc1,cNU,rootNU,cc,vm)
+    real(dp),intent(in)::Q2,tau2,qT,qT2,x1,z1,vareps,mu,cNU,rootNU,cc,vm
+    integer,intent(in),dimension(1:3)::proc1
+    real(dp)::INT_overP_SIDIS
 
-    real(dp) :: sqrtC,S0,S1,Lam_0,Lam_1,Lam_2
+    real(dp)::qT2Sin
 
-    !!!! Common constants for SIDIS, they are fixed for each integrand
-    !!!! So, I precompute them to save evaluation time
-    sqrtC = sqrt(dT*(1+dT)*(1-x1))  !!! Typical variable
-    S0    = (2-x1)*dT/x1            !!! Coefficient of 1 in S
-    S1    = 2*Deltat*sqrtC/x1       !!! Coefficient of cosT in S
-    Lam_0 = (1+dT)*((1+dT) + 4*(1-x1)/x1**2*(Deltat**2+dT))  !!! Coefficient of 1 in Lambda
-    Lam_1 = (1+dT)*(4*(2-x1)/x1**2*sqrtC*Deltat)             !!! Coefficient of cosT in Lambda
-    Lam_2 = (1+dT)*(4*(1-x1)/x1**2*dT*Deltat**2)            !!! Coefficient of cosT^2 in Lambda
-
+    qT2Sin=qT2*(1-cNU**2)
 
 #if INTEGRATION_MODE==1
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !!!   Adaptive/Recommended for computing observables
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    INT_overTHETA_SIDIS=2*Integrate_GK(Integrand_forTHETA_SIDIS, 0.d0, pi, toleranceINT)
+    !!!! the tolerance is smaller than for the outer integral,
+    !!!! otherwise the error of the inner integral can spoil the convergence of the outer one.
+    INT_overP_SIDIS=Integrate_GK(Integrand_forV,0._dp,vm,toleranceINT/10)
 
 #elif INTEGRATION_MODE==2
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !!!   Recommended implementations of the integral for fitting KPCs
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    INT_overTHETA_SIDIS=2*Integrate_K21(Integrand_forTHETA_SIDIS, 0.d0, pi)
+    !!! at small x the range of p is larger (pMax~2Q/x), and TMDs oscillate in kT. It requires more points
+    if(x1<0.1_dp) then
+        INT_overP_SIDIS=Integrate_K41(Integrand_forV,0._dp,vm)
+    else
+        INT_overP_SIDIS=Integrate_G20(Integrand_forV,0._dp,vm)
+    end if
 #endif
 
 contains
 
-! Integrand
-function Integrand_forTHETA_SIDIS(theta)
-    real(dp) :: Integrand_forTHETA_SIDIS
-    real(dp), intent(in) :: theta
-    real(dp) :: S, Lam, xi, zeta, K, kh, cosT,RRR
+function Integrand_forV(v)
+    real(dp)::Integrand_forV
+    real(dp),intent(in)::v
+    real(dp)::p2,rootPQ,rootLam,rC,xiX,K1,K2,a,sH2,sHcP
 
-    cosT = cos(theta)
-    S = S0 + S1*cosT
-    Lam = Lam_0 + Lam_1*cosT + Lam_2*cosT**2
+    p2=(cc*sinh(v))**2
+    rootPQ=sqrt(p2+qT2)
+    rC=rootPQ*cNU               !!! =(k1^2-k2^2)/qT
+    rootLam=sqrt(Q2+p2)*rootNU  !!! =sqrt(lambda(k1^2,k2^2,-tau2))
 
-    xi = x1*(1-S+sqrt(Lam))/2
-    zeta = 2._dp*z1/(1+S+sqrt(Lam))
+    !!!! xiX=xi/x1. At the boundary xi=1 TMDPDF is zero (xi could exceed 1 due to the rounding)
+    xiX=(1+(rootLam-qT*rC)/tau2)/2
+    if(x1*xiX>=1._dp) then
+        Integrand_forV=0._dp
+        return
+    end if
 
-    K = tau2*(Lam-(S-1._dp)**2)/4
-    kh = tau2*(Lam-(S+1._dp)**2)/4
+    !!!! K1 and K2 are k1^2 and k2^2.
+    K1=(rootPQ+qT*cNU)**2/4
+    K2=(rootPQ-qT*cNU)**2/4
 
-    if(K < toleranceGEN) K = toleranceGEN
-    if(kh < toleranceGEN) kh = toleranceGEN
+    !!! variables for the kernel, see SIDIS_KERNEL
+    a=K1/(tau2*xiX)             !!! =z1/zeta-1
+    sH2=4*a*(1+a)
+    sHcP=(rC+qT*(1+2*a))/sqrt(Q2)
 
-    RRR=TMD_pair(Q2,xi,zeta,K,kh,mu,proc1)
-    Integrand_forTHETA_SIDIS = 2*(1-x1)*zeta*(1+dT)/(x1**2*sqrt(Lam))*Deltat&
-    *SIDIS_KERNEL(Q2,tau2,dT*tau2, vareps, S,Lam,proc1(3))*RRR
+    !!!! K1 and K2 are protected from being too close to zero
+    if(K1<toleranceGEN) K1=toleranceGEN
+    if(K2<toleranceGEN) K2=toleranceGEN
 
-!     write(*,*) "--------->>>", Q2, tau2, dT, x1, z1
-!     write(*,*) "Deltat,cosT -->>>", Deltat,cosT
-!     write(*,*) "Lam, S--->",Lam,S
-!     write(*,*) "K,kh--->",K,kh
-!     write(*,*) "xi,zeta--->",xi,zeta
-!     write(*,*) "1--->", 2*(1-x1)*zeta*(1+dT)/(x1**2*sqrt(Lam))*Deltat
-!     write(*,*) "2--->", SIDIS_KERNEL(Q2,tau2,dT*tau2,S,Lam,proc1(3))
-!     write(*,*) TMD_pair(Q2,xi,zeta,K,kh,mu,proc1)
-!     stop
+    !!! sqrt(cc^2+p2) is the Jacobian dp/dv, z1/(1+a)=zeta
+    !!! the common factor 1/2 is cancelled, because the integral over nu is over (0,pi) instead of (0,2pi).
+    Integrand_forV=sqrt(cc**2+p2)*(p2+qT2Sin)/(rootPQ*rootLam)*z1/(1+a)&
+        *TMD_pair(Q2,x1*xiX,z1/(1+a),K1,K2,mu,proc1)&
+        *SIDIS_KERNEL(Q2,qT,vareps,sH2,sHcP,proc1(3))
 
-!     write(10,*) Deltat,theta,Integrand_forTHETA_SIDIS
+end function Integrand_forV
 
+end function INT_overP_SIDIS
 
-end function Integrand_forTHETA_SIDIS
-
-end function INT_overTHETA_SIDIS
 
 end module TMDF_KPC

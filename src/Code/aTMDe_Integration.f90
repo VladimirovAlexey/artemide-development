@@ -17,6 +17,7 @@
 !       GK: Adaptive Gauss Kronrod 7/15
 !
 !   ver.3.06 : Updated treatment of zero and tolerance (AV, 23.12.2026)
+!   ver.3.06 : Added Integrate_G20 and Integrate_Periodic (AV, 30.12.2026)
 !
 !				A.Vladimirov (17.04.2020)
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -326,7 +327,7 @@ function Integrate_G7(f,xMin,xMax)
     
 end function Integrate_G7
 
-!------------------------------------------- G7 --------------------------------------------
+!------------------------------------------- G20 --------------------------------------------
 
 !!! Gauss-Legendre 20-points
 !!! f::  function of 1 variable

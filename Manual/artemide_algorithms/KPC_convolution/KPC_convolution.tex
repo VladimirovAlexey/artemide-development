@@ -8,37 +8,620 @@
 
 \implementation{TMDF\_KPC}{KPC\_DYconv, KPC\_SIDISconv}{3.06}
 
-\TODO{purpose of the integral, references}
+The summation of kinematic power corrections (KPCs) modifies the convolution integral of the TMD factorization theorem \cite{Vladimirov:2023aot}. In contrast to the leading power (LP) case, the TMD distributions are integrated over a finite domain, and their momentum fractions depend on the transverse momenta of partons. Due to it, the integral cannot be reduced to a single Hankel transform, and must be evaluated in the momentum space. Each point of the cross-section thus requires a two-dimensional integral over a product of TMD distributions, which should be computed fast (because it is called many times during the fit) and accurately (because the integrand has narrow peaks). In this section, we describe how it is done in \texttt{artemide}.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{Drell-Yan}
 \label{sec:KPC-DY}
 
+The function \texttt{KPC\_DYconv(Q2,qT,x1,x2,mu,proc)} evaluates the convolution integral for the Drell-Yan reaction. The derivation of the factorization formula, and the definition of angular structure functions are given in ref.~\cite{Piloneta:2024aac}. Here, we discuss only the integral itself.
+
+%-------------------------------------------------------------------
 \subsubsection{Definition of the integral}
-\TODO{convolution integral, resolution of delta-functions, variables $\xi_{1,2}$ and $\vec k_{1,2}$}
+\label{sec:KPC-DY-def}
 
+The integral to consider is
+\begin{eqnarray}\label{KPC:def}
+I[F]&=&4 p_1^+p_2^- \int d\xi_1 d\xi_2 \int d^4k_1 d^4k_2\,
+\delta^{(4)}(q-k_1-k_2)\delta(k_1^2)\delta(k_2^2)
+\delta(k_1^+-\xi_1p_1^+)\delta(k_2^--\xi_2p_2^-)F,
+\end{eqnarray}
+where $p_{1,2}$ are the momenta of hadrons, $k_{1,2}$ are the momenta of partons, and $q$ is the momentum of the electro-weak boson with $q^2=Q^2$. The function $F$ is a product of two TMD distributions and a kinematic kernel $K$,
+\begin{eqnarray}\label{KPC:F}
+F=K(\vec k_1,\vec k_2)f_1(\xi_1,\vec k_1^2;\mu,Q^2)f_2(\xi_2,\vec k_2^2;\mu,Q^2),
+\end{eqnarray}
+where the summation over flavors with the corresponding couplings is implied. The bold font denotes the transverse vectors with the Euclidean scalar product. In the following, we also use
+\begin{eqnarray}\label{KPC:tau}
+\tau^2=2q^+q^-=Q^2+\vec q_T^2,\qquad x_1=\frac{q^+}{p_1^+},\qquad x_2=\frac{q^-}{p_2^-}.
+\end{eqnarray}
+
+The integrals over $k_1^-$ and $k_2^+$ are eliminated by $\delta(k_{1,2}^2)$, and the integrals over $k_1^+$ and $k_2^-$ are eliminated by the last two $\delta$-functions in (\ref{KPC:def}). The remaining longitudinal $\delta$-functions fix the momentum fractions
+\begin{eqnarray}\label{KPC:xi}
+\xi_1&=&\frac{x_1}{2}\(1+\frac{\vec k_1^2}{\tau^2}-\frac{\vec k_2^2}{\tau^2}+\frac{\sqrt{\lambda(\vec k_1^2,\vec k_2^2,\tau^2)}}{\tau^2}\),
+\qquad
+\xi_2=\frac{x_2}{2}\(1-\frac{\vec k_1^2}{\tau^2}+\frac{\vec k_2^2}{\tau^2}+\frac{\sqrt{\lambda(\vec k_1^2,\vec k_2^2,\tau^2)}}{\tau^2}\),
+\end{eqnarray}
+where $\lambda(a,b,c)=a^2+b^2+c^2-2ab-2ac-2bc$ is the triangle function. There is also the second solution with the opposite sign of the root. It must be dropped, because it does not turn to $\xi_{1,2}\to x_{1,2}$ in the limit $Q\to\infty$. The Jacobian of this transformation combines with the common prefactor into a simple expression, and the integral becomes
+\begin{eqnarray}\label{KPC:k1k2}
+I[F]&=&\int_{R_\xi} d^2\vec k_1 d^2\vec k_2 \frac{2}{\sqrt{\lambda(\vec k_1^2,\vec k_2^2,\tau^2)}}
+\delta^{(2)}(\vec q_T-\vec k_1-\vec k_2)F.
+\end{eqnarray}
+The region $R_\xi$ is $|\vec k_1|+|\vec k_2|<\tau$. At $Q\to\infty$ the integral (\ref{KPC:k1k2}) turns to the ordinary LP convolution with the factor $2/Q^2$, as it should.
+
+It is instructive to look at the integration region in terms of the physical variables, i.e., $|\vec k_{1,2}|$ and $\xi_{1,2}$, which are the arguments of the TMD distributions. Due to the $\delta$-function in (\ref{KPC:k1k2}), the vectors $\vec q_T$, $\vec k_1$ and $\vec k_2$ form a triangle. Together with the restriction $R_\xi$ it gives
+\begin{eqnarray}\label{KPC:triangle}
+|\vec q_T|<|\vec k_1|+|\vec k_2|<\tau,\qquad -|\vec q_T|<|\vec k_1|-|\vec k_2|<|\vec q_T|.
+\end{eqnarray}
+Therefore, in the plane $(|\vec k_1|,|\vec k_2|)$ the integration region is a rectangle rotated by $45^\circ$, see fig.~\ref{fig:KPC-region}~(upper row). To find the region for the momentum fractions, we invert (\ref{KPC:xi})
+\begin{eqnarray}\label{KPC:k-xi}
+\vec k_1^2=\tau^2\frac{\xi_1}{x_1}\(1-\frac{\xi_2}{x_2}\),\qquad \vec k_2^2=\tau^2\frac{\xi_2}{x_2}\(1-\frac{\xi_1}{x_1}\).
+\end{eqnarray}
+In particular, $\xi_{1}\leq x_{1}$ and $\xi_2\leq x_2$, because $\vec k_{1,2}^2$ are non-negative. The side $|\vec k_1|+|\vec k_2|=\tau$ turns to the straight line $\xi_1/x_1+\xi_2/x_2=1$, whereas the other sides become curved, see fig.~\ref{fig:KPC-region}~(middle row).
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.83\textwidth]{Figures/region}
+\caption{\label{fig:KPC-region} The integration region for $Q=10$~GeV and $|\vec q_T|=3$~GeV in the planes of the transverse momenta $(|\vec k_1|,|\vec k_2|)$ (upper row), the momentum fractions $(\xi_1/x_1,\xi_2/x_2)$ (middle row), and $\vec \Delta=\vec k_1-\vec k_2$ (lower row). The solid black lines are the boundaries of the region. The dashed black line is $|\vec k_1|+|\vec k_2|=|\vec q_T|$, which is a boundary in the upper and middle rows, and the segment between the foci $a_3$ and $a_4$ in the lower row. The special points $a_i$ are listed in table~\ref{tab:KPC-points}. Left column: the lines of constant $p$ (blue) and constant $\nu$ (orange), which are introduced in sec.~\ref{sec:KPC-DY-elliptic}. Right column: the points of the integration rule with 20 points in $u$ and 11 points in $\nu$, see sec.~\ref{sec:KPC-DY-numeric}. In the lower row they cover only a half of the ellipse, because the second half is taken into account by the symmetry.}
+\end{figure}
+
+\begin{table}[t]
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|c|c|c|c|c|c|}
+\hline
+~Point~ & Mark & $(|\vec k_1|,|\vec k_2|)$ & $(\xi_1,\xi_2)$ & $(\Delta_\|,\Delta_\perp)$ & $(p,\nu)$
+\\\hline\hline
+$a_1$ & $\blacktriangleright$ & \rule[-3ex]{0pt}{7.2ex}$\Ds\(\frac{\tau+|\vec q_T|}{2},\frac{\tau-|\vec q_T|}{2}\)$ & $\Ds\(\frac{x_1}{2}\[1+\frac{|\vec q_T|}{\tau}\],\frac{x_2}{2}\[1-\frac{|\vec q_T|}{\tau}\]\)$ & $(\tau,0)$ & $(Q,0)$
+\\\hline
+$a_2$ & $\blacktriangleleft$ & \rule[-3ex]{0pt}{7.2ex}$\Ds\(\frac{\tau-|\vec q_T|}{2},\frac{\tau+|\vec q_T|}{2}\)$ & $\Ds\(\frac{x_1}{2}\[1-\frac{|\vec q_T|}{\tau}\],\frac{x_2}{2}\[1+\frac{|\vec q_T|}{\tau}\]\)$ & $(-\tau,0)$ & $(Q,\pi)$
+\\\hline
+$a_3$ & $\bullet$ & \rule[-3ex]{0pt}{7.2ex}$(|\vec q_T|,0)$ & $\Ds\(x_1,x_2\frac{Q^2}{\tau^2}\)$ & $(|\vec q_T|,0)$ & $(0,0)$
+\\\hline
+$a_4$ & $\blacksquare$ & \rule[-3ex]{0pt}{7.2ex}$(0,|\vec q_T|)$ & $\Ds\(x_1\frac{Q^2}{\tau^2},x_2\)$ & $(-|\vec q_T|,0)$ & $(0,\pi)$
+\\\hline
+$a_5$ & $\blacklozenge$ & \rule[-3ex]{0pt}{7.2ex}$\Ds\(\frac{|\vec q_T|}{2},\frac{|\vec q_T|}{2}\)$ & $\Ds\(\frac{x_1}{2}\[1+\frac{Q}{\tau}\],\frac{x_2}{2}\[1+\frac{Q}{\tau}\]\)$ & $(0,0)$ & $\Ds\(0,\frac{\pi}{2}\)$, $\Ds\(0,\frac{3\pi}{2}\)$
+\\\hline
+$a_6$ & $\bigstar$ & \rule[-3ex]{0pt}{7.2ex}$\Ds\(\frac{\tau}{2},\frac{\tau}{2}\)$ & $\Ds\(\frac{x_1}{2},\frac{x_2}{2}\)$ & $(0,\pm Q)$ & ~$\Ds\(Q,\frac{\pi}{2}\)$, $\Ds\(Q,\frac{3\pi}{2}\)$~
+\\\hline
+\end{tabular}
+\caption{\label{tab:KPC-points} The special points of the integration region, marked in fig.~\ref{fig:KPC-region}. The enumeration is the same as in ref.~\cite{Piloneta:2024aac}. The variables $\Delta_{\|,\perp}$ and $(p,\nu)$ are introduced in sec.~\ref{sec:KPC-DY-elliptic}.}
+\end{table}
+
+The special points $a_i$ of the region are listed in table~\ref{tab:KPC-points}. The most important of them are $a_3$ and $a_4$, where one of the partons has zero transverse momentum, and the corresponding TMD distribution is the largest. The momentum fraction of this parton is reduced by the factor $Q^2/\tau^2$ in comparison to the LP value, whereas the momentum fraction of the other parton is exactly the LP one. In contrast, the points $a_1$, $a_2$ and $a_6$ lie at the boundary $R_\xi$. There, the transverse momenta are of order $Q/2$. At high energy the contribution of this part of the region is tiny, but at low energy it is not negligible (see fig.~\ref{fig:KPC-landscape} below). In the LP limit, the side $a_1a_2$ moves to infinity in the plane $(|\vec k_1|,|\vec k_2|)$, whereas in the plane $(\xi_1,\xi_2)$ the points $a_3$, $a_4$ and $a_5$ merge at $(x_1,x_2)$.
+
+The variables $(|\vec k_1|,|\vec k_2|)$ and $(\xi_1,\xi_2)$ help to understand the integral, but they are not suitable for the numerical evaluation. Each internal point of these planes corresponds to two configurations, which differ by the sign of the component of $\vec k_{1}$ perpendicular to $\vec q_T$. Consequently, the integrand has square-root singularities at the sides where these configurations merge. Therefore, we proceed with the vector variables.
+
+The last $\delta$-function is resolved by
+\begin{eqnarray}\label{KPC:Delta}
+\vec k_1=\frac{\vec q_T+\vec \Delta}{2},\qquad \vec k_2=\frac{\vec q_T-\vec \Delta}{2},
+\end{eqnarray}
+with the Jacobian $1/4$. We obtain
+\begin{eqnarray}\label{KPC:intDelta}
+I[F]&=&\int_{R_\xi}  \frac{d^2\vec \Delta}{2\sqrt{\tau^2(Q^2-\vec \Delta^2)+(\vec q_T \vec \Delta)^2}}F.
+\end{eqnarray}
+This is the two-dimensional integral which is to be computed numerically. There are three problems with it. First, the region $R_\xi$ is not a circle. Second, the integrand has an (integrable) singularity at the boundary of $R_\xi$. Third, and the most important, the TMD distributions are peaked at $\vec k_{1}=0$ and $\vec k_{2}=0$. These are two separate points in the $\vec \Delta$-plane, and at large $Q$ the peaks occupy only a tiny part of the integration region.
+
+%-------------------------------------------------------------------
 \subsubsection{Elliptic coordinates}
-\TODO{coordinates $(p,\nu)$, Jacobian, integration domain, final form of the integral}
+\label{sec:KPC-DY-elliptic}
 
+Let us split the vector $\vec \Delta$ into the components along and perpendicular to $\vec q_T$, which we denote $\Delta_\|$ and $\Delta_\perp$. The boundary of the integration region is given by the zero of the root in (\ref{KPC:intDelta}), and thus
+\begin{eqnarray}\label{KPC:region}
+R_\xi:\quad \frac{\Delta_{\|}^2}{\tau^2}+\frac{\Delta_{\perp}^2}{Q^2}<1.
+\end{eqnarray}
+It is an ellipse with semi-axes $\tau$ and $Q$, and the focal distance $\sqrt{\tau^2-Q^2}=|\vec q_T|$. Consequently, the foci are located at $\vec \Delta=\pm \vec q_T$, i.e., exactly at the points $\vec k_2=0$ and $\vec k_1=0$ ($a_3$ and $a_4$ in fig.~\ref{fig:KPC-region}), where the TMD distributions are peaked. Therefore, it is natural to use the elliptic coordinates $(p,\nu)$
+\begin{eqnarray}\label{KPC:elliptic}
+\Delta_{\|}=\sqrt{p^2+\vec q_T^2}\cos\nu,\qquad \Delta_\perp=p\sin\nu.
+\end{eqnarray}
+In this parameterization the region is a rectangle
+\begin{eqnarray}\label{KPC:region2}
+R_\xi:\quad 0<p<Q,\qquad 0<\nu<2\pi.
+\end{eqnarray}
+The meaning of these variables becomes transparent if one writes
+\begin{eqnarray}\label{KPC:k1pmk2}
+|\vec k_1|+|\vec k_2|=\sqrt{p^2+\vec q_T^2},\qquad |\vec k_1|-|\vec k_2|=|\vec q_T|\cos\nu.
+\end{eqnarray}
+Comparing it with (\ref{KPC:triangle}), we see that the elliptic coordinates are nothing but the coordinates along the sides of the rectangle in the plane $(|\vec k_1|,|\vec k_2|)$. The lines of constant $p$ and $\nu$ are shown in fig.~\ref{fig:KPC-region}~(left column).
+
+The Jacobian of the transformation is
+\begin{eqnarray}\label{KPC:jacobian}
+d^2\vec \Delta= \frac{p^2+\vec q_T^2 \sin^2\nu}{\sqrt{p^2+\vec q_T^2}}dpd\nu=\frac{4|\vec k_1||\vec k_2|}{\sqrt{p^2+\vec q_T^2}}dpd\nu.
+\end{eqnarray}
+It vanishes at both foci. So, the points where the TMD distributions are the largest are suppressed by the integration measure, similarly to what happens in polar coordinates with a single peak. The expression under the root factorizes
+\begin{eqnarray}\label{KPC:root}
+\lambda(\vec k_1^2,\vec k_2^2,\tau^2)=\tau^2(Q^2-\vec \Delta^2)+(\vec q_T \vec \Delta)^2=(Q^2-p^2)(Q^2+\vec q_T^2 \sin^2\nu).
+\end{eqnarray}
+In this way, the singularity at the boundary depends only on $p$. Altogether, the integral is
+\begin{eqnarray}\label{KPC:intElliptic}
+I[F]&=&\int_0^Q dp \int_0^{2\pi}d\nu\,  \frac{p^2+\vec q_T^2 \sin^2\nu}{2\sqrt{(Q^2-p^2)(p^2+\vec q_T^2)(Q^2+\vec q_T^2 \sin^2\nu)}}F.
+\end{eqnarray}
+The arguments of the TMD distributions are
+\begin{eqnarray}\label{KPC:k12}
+\vec k_1^2&=&\frac{(\sqrt{p^2+\vec q_T^2}+|\vec q_T|\cos\nu)^2}{4},
+\qquad
+\vec k_2^2=\frac{(\sqrt{p^2+\vec q_T^2}-|\vec q_T|\cos\nu)^2}{4},
+\\\label{KPC:xi12}
+\xi_1&=&\frac{x_1}{2}\(1+\frac{|\vec q_T|\sqrt{p^2+\vec q_T^2}}{\tau^2}\cos\nu+\frac{\sqrt{(Q^2-p^2)(Q^2+\vec q_T^2\sin^2\nu)}}{\tau^2}\),
+\\\nn
+\xi_2&=&\frac{x_2}{2}\(1-\frac{|\vec q_T|\sqrt{p^2+\vec q_T^2}}{\tau^2}\cos\nu+\frac{\sqrt{(Q^2-p^2)(Q^2+\vec q_T^2\sin^2\nu)}}{\tau^2}\).
+\end{eqnarray}
+Note that $\vec k_{1,2}^2$ in (\ref{KPC:k12}) are explicitly non-negative. It is important for the numerical evaluation, because there is no risk to get a negative value due to the cancellation of large numbers.
+
+The TMD distributions depend only on $\cos\nu$. The kernels could contain terms linear in $\sin\nu$, which come from $(\vec k_1\times \vec k_2)$, but they vanish after the integration. Therefore, the integral over $\nu$ can be reduced to $(0,\pi)$ and doubled. It cancels the factor $1/2$ in (\ref{KPC:intElliptic}).
+
+%-------------------------------------------------------------------
 \subsubsection{Change of variables for $p$}
-\TODO{peak at small $p$, singularity at $p=Q$, variable $u$}
+\label{sec:KPC-DY-p}
 
+The elliptic coordinates resolve the problem of the region, and of the two separate peaks. However, the integral over $p$ is still not suitable for a quadrature. The reason is that the TMD distributions are concentrated at small $p$, whereas the integral runs up to $p=Q$, where one also has the root singularity.
+
+The position of the peak can be estimated as follows. Let $M$ be the typical width of a TMD distribution. Then, at $\nu=0$, the condition $|\vec k_2|<M$ gives
+\begin{eqnarray}\label{KPC:peak}
+p^2<4M(M+|\vec q_T|).
+\end{eqnarray}
+Hence, the typical scale of $p$ is $M$ at small $q_T$, but it grows as $\sqrt{M|\vec q_T|}$ at large $q_T$. This observation motivates the change of variables
+\begin{eqnarray}\label{KPC:u}
+p=c\,\sinh\(v_m \sin u\),\qquad u\in[0,\pi/2],
+\end{eqnarray}
+where
+\begin{eqnarray}\label{KPC:c}
+c=\sqrt{M(M+|\vec q_T|)},\qquad v_m=\text{arcsinh}\(\frac{Q}{c}\).
+\end{eqnarray}
+The hyperbolic sine makes the integration points dense at $p\lesssim c$, and logarithmically distributed at larger $p$. The function $\sin u$ eliminates the singularity at $p=Q$. Indeed, at $u\to\pi/2$ one has
+\begin{eqnarray}\label{KPC:limit}
+\lim_{u\to\pi/2}\frac{\cos u}{\sqrt{Q^2-p^2}}=\frac{1}{\sqrt{v_mQ\sqrt{Q^2+c^2}}}.
+\end{eqnarray}
+
+The final expression, which is implemented in the code, is
+\begin{tcolorbox}
+\begin{eqnarray}\label{KPC:final}
+I[F]&=&\int_0^{\pi/2} du\, \frac{v_m\cos u\sqrt{p^2+c^2}}{\sqrt{(Q^2-p^2)(p^2+\vec q_T^2)}}\int_0^{\pi}d\nu\,  \frac{p^2+\vec q_T^2 \sin^2\nu}{\sqrt{Q^2+\vec q_T^2 \sin^2\nu}}F,
+\end{eqnarray}
+where $p$ is given in (\ref{KPC:u}), and the arguments of $F$ are given in (\ref{KPC:k12}, \ref{KPC:xi12}).
+\end{tcolorbox}
+
+The effect of the changes of variables is demonstrated in fig.~\ref{fig:KPC-landscape}, where we show the integrand for the typical kinematics of the Z-boson production, and of a low-energy experiment. In terms of the transverse momenta (upper row), the Z-boson case has two very narrow peaks at $\vec k_1=0$ and $\vec k_2=0$, connected by a ridge, while the rest of the region is almost empty. At low energy, the peaks are close to each other, and practically merge. In the elliptic coordinates (middle row), the peaks are smeared over $\nu$ by the Jacobian, and the integrand becomes a single ridge along $\nu$. However, this ridge occupies only a small part of the range of $p$. After the integration over $\nu$, the width of the peak (at half of the maximum) is $12\%$ of the range for the Z-boson, and $25\%$ for the low-energy case. Also, one can see the root singularity at $p=Q$. In the variable $u$ (lower row), the width of the peak is about $40\%$ of the range in both cases, and the singularity is absent. Therefore, the same number of points is suitable for very different energies.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.75\textwidth]{Figures/landscape}
+\caption{\label{fig:KPC-landscape} The integrand for the structure function $\Sigma_U$ at $y=0$, for the Z-boson production (left column), and for the low-energy Drell-Yan process (right column). Upper row: the integrand of (\ref{KPC:k1k2}) as a function of transverse momenta (for the Z-boson only the part with $|\vec k_{1,2}|<13$~GeV is shown). Middle row: the integrand of (\ref{KPC:intElliptic}). Lower row: the integrand of (\ref{KPC:final}). Each plot is normalized to its maximum, excluding the vicinity of the singularity at $p=Q$, which is cut. The negative values are shown in orange. The grid on the surfaces consists of the lines of constant $\nu$ (with the step $\pi/12$), and of constant $p$ (upper and middle rows) or $u$ (lower row, with the step $\pi/40$). The step in $p$ is 1~GeV at low energy, and 2~GeV (upper) and 5~GeV (middle) for the Z-boson. The TMD distributions are given by an ART25-like model \cite{Moos:2025sal}, lightly fitted to the Drell-Yan data.}
+\end{figure}
+
+In fig.~\ref{fig:KPC-landscape} one can also see small waves in the Z-boson case, and a region with negative values in the low-energy case (orange area). These features are not related to the integration algorithm. They come from the TMD distributions, and are discussed in the end of sec.~\ref{sec:KPC-DY-precision}. For the algorithm it is only important that the integral cannot be truncated at small $p$, and the whole range should be covered by the integration points.
+
+Let us emphasize that $M$ is not a parameter of the model. The integral is independent of $M$, and only the distribution of the integration points is affected. In the code it is fixed to $M=1$~GeV (constant \texttt{Mwidth}). One could expect that $M$ should grow with $Q$, since the evolution makes the TMD distributions wider. We have checked that it is not needed: in the range $0.1<M<1.5$~GeV the precision of the integration does not show any systematic dependence on $M$.
+%%% computed by Claude (30.12.2026): scan over 8 values of M and several rules, Q=10-150 GeV. The scan is not a part of the repository.
+
+%-------------------------------------------------------------------
 \subsubsection{Kernels}
-\TODO{list of kernels in the variables of integration}
+\label{sec:KPC-DY-kernels}
 
+The kernels for the angular structure functions $\Sigma_n$ are derived in ref.~\cite{Piloneta:2024aac}, where they are presented in terms of
+\begin{eqnarray}\label{KPC:SL}
+S=\frac{\vec k_1^2-\vec k_2^2}{\tau^2}=\frac{|\vec q_T|}{\tau}\sin\alpha\cos\theta,\qquad
+\Lambda=\frac{\lambda(\vec k_1^2,\vec k_2^2,\tau^2)}{\tau^4}=\frac{Q^2}{\tau^2}\cos^2\alpha,
+\end{eqnarray}
+where $\alpha$ and $\theta$ are the angular variables used in ref.~\cite{Piloneta:2024aac}. In the elliptic coordinates these combinations are
+\begin{eqnarray}\label{KPC:angles}
+\sin^2\alpha=\frac{p^2+\vec q_T^2}{\tau^2}\cos^2\nu+\frac{p^2}{Q^2}\sin^2\nu,
+\qquad
+\sin\alpha\cos\theta=\frac{\sqrt{p^2+\vec q_T^2}}{\tau}\cos\nu.
+\end{eqnarray}
+Being written via $S$ and $\Lambda$, the kernels contain cancellations between $Q^2$ and $\tau^2$, and spurious singularities at $q_T\to0$. Therefore, we rewrite them in terms of (\ref{KPC:angles}), where all cancellations are done analytically. The expressions are given in table~\ref{tab:KPC-kernels}. Notice that $\cos\theta$ alone is not defined at $\sin\alpha=0$, and thus only the combinations (\ref{KPC:angles}) are used in the code (variables \texttt{sA2} and \texttt{sAcT}).
+
+\begin{table}[t]
+\renewcommand{\arraystretch}{1.7}
+\begin{tabular}{|c|l|l|}
+\hline
+Structure function & ~Process~ & ~Kernel $K$
+\\\hline\hline
+$\Sigma_U$, $f_1f_1$ & ~\texttt{1,\dots,6}, \texttt{101,102,103}~ & ~$1$
+\\\hline
+$\Sigma_0$, $f_1f_1$ & ~\texttt{20,40,50,60} & ~$\sin^2\alpha$
+\\\hline
+$\Sigma_1$, $f_1f_1$ & ~\texttt{21,41,51,61} & ~$\sin\alpha\cos\theta\sqrt{1-\sin^2\alpha}$
+\\\hline
+$\Sigma_2$, $f_1f_1$ & ~\texttt{22,42,52,62} & ~$2(\sin\alpha\cos\theta)^2-\sin^2\alpha$
+\\\hline
+$\Sigma_3$, $\{f_1f_1\}_A$ & ~\texttt{23,43,53,63} & ~$2\sin\alpha\cos\theta$
+\\\hline
+$\Sigma_4$, $\{f_1f_1\}_A$ & ~\texttt{24,44,54,64} & ~$2\sqrt{1-\sin^2\alpha}$
+\\\hline
+$\Sigma_U+\Sigma_0/2$, $f_1f_1$ & ~\texttt{29} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds 1+\frac{\sin^2\alpha}{2}$
+\\\hline\hline
+$\Sigma_0$, $h_1^\perp h_1^\perp$ & ~\texttt{30} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds\frac{Q^2\sin^4\alpha+\vec q_T^2\[\sin^2\alpha-2(\sin\alpha\cos\theta)^2+\sin^2\alpha(\sin\alpha\cos\theta)^2\]}{4M_h^2}$
+\\\hline
+$\Sigma_1$, $h_1^\perp h_1^\perp$ & ~\texttt{31} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds\sin\alpha\cos\theta\sqrt{1-\sin^2\alpha}\,\frac{Q^2\sin^2\alpha-\vec q_T^2\[1-(\sin\alpha\cos\theta)^2\]}{4M_h^2}$
+\\\hline
+$\Sigma_2$, $h_1^\perp h_1^\perp$ & ~\texttt{32} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds\frac{Q^2(2-\sin^2\alpha)\[\sin^2\alpha-2(\sin\alpha\cos\theta)^2\]}{4M_h^2}$
+\\
+& & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds+\frac{\vec q_T^2\[2-\sin^2\alpha-(2+\sin^2\alpha)(\sin\alpha\cos\theta)^2+2(\sin\alpha\cos\theta)^4\]}{4M_h^2}$~
+\\\hline
+$\Sigma_5$, $\{h_1^\perp h_1^\perp\}_A$ & ~\texttt{35} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds\sqrt{1-\sin^2\alpha}\,\frac{Q^2\[\sin^2\alpha-2(\sin\alpha\cos\theta)^2\]+\vec q_T^2\[1-(\sin\alpha\cos\theta)^2\]}{4M_h^2}$
+\\\hline
+$\Sigma_6$, $\{h_1^\perp h_1^\perp\}_A$ & ~\texttt{36} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds\sin\alpha\cos\theta\,\frac{Q^2\sin^2\alpha-\vec q_T^2\[1-2\sin^2\alpha+(\sin\alpha\cos\theta)^2\]}{4M_h^2}$
+\\\hline
+\end{tabular}
+\caption{\label{tab:KPC-kernels} The kernels of the convolution integral (\ref{KPC:def}) for various structure functions. The combinations $\sin^2\alpha$ and $\sin\alpha\cos\theta$ are given in (\ref{KPC:angles}). The subscript $A$ indicates the anti-symmetric combination of quark and anti-quark distributions. The second column shows the last number of the process array, for its complete description see the manual. $M_h$ is the global mass for the normalization of TMD distributions (constant \texttt{Mh}).}
+\end{table}
+
+%-------------------------------------------------------------------
 \subsubsection{Numerical integration}
-\TODO{order of integrals, adaptive mode, mode with fixed number of points}
+\label{sec:KPC-DY-numeric}
 
+The integral (\ref{KPC:final}) is evaluated iteratively, with the integral over $\nu$ being the inner one. There are two reasons for this order. First, the integrand is a smooth periodic function of $\nu$, and thus this integral is simple. Second, all factors that depend only on $p$ are computed once for the whole inner integral. There are two regimes of integration, which are switched by the flag \texttt{INTEGRATION\_MODE} at the beginning of the module (requires recompilation).
+
+\textbf{Mode 1 (adaptive).} Both integrals are computed by the adaptive Gauss-Kronrod rule (G7K15). The relative tolerance of the outer integral is set in the INI file (\texttt{*15 *B *p2}, the typical value is $10^{-4}$). The tolerance of the inner integral is 10 times smaller. Otherwise, the uncertainty of the inner integral is seen by the outer one as a noise, and could spoil its convergence. This mode is accurate but slow, and it should be used for reference computations.
+
+\textbf{Mode 2 (fixed number of points).} The integral over $u$ is computed by the Gauss-Legendre rule with 20 points, and the integral over $\nu$ is computed by the midpoint rule
+\begin{eqnarray}\label{KPC:midpoint}
+\int_0^{\pi}d\nu f(\cos\nu)\simeq \frac{\pi}{N}\sum_{j=1}^{N}f\(\cos\frac{\pi(j-1/2)}{N}\),\qquad N=11.
+\end{eqnarray}
+In total, it is 220 points, whose positions are shown in fig.~\ref{fig:KPC-region}~(right column). One can see that the points are concentrated near the segment $a_3a_4$, where the TMD distributions are large. This mode is intended for the fits.
+
+The usage of such a primitive rule as (\ref{KPC:midpoint}) deserves a comment. For a generic function, its error decreases only as $N^{-2}$. However, all power corrections to (\ref{KPC:midpoint}) are proportional to the odd derivatives of the integrand at the end-points, which vanish for a smooth function of $\cos\nu$. As a result, the convergence is exponential \cite{Trefethen:2014}. In this case, the higher-order rules are not advantageous. As an example, the Simpson rule is the combination of two trapezoid rules with $N$ and $N/2$ intervals, constructed to cancel the $N^{-2}$ correction. Here, there is nothing to cancel, and the Simpson rule just inherits the precision of the rule with $N/2$ intervals.
+
+The split of points between $u$ and $\nu$ was selected by comparing several rules with the same computation time. Decreasing the number of points in $\nu$ below $\sim 10$ spoils the angular structure functions, while the remaining points are better spent on the integral over $u$.
+%%% computed by Claude (30.12.2026): the same scan as above
+
+In both modes, the following protections are applied:
+\begin{itemize}
+\item The integral is zero if $x_1\geq 1$ or $x_2\geq1$.
+\item The values of $q_T$ below the minimal value (\texttt{*15 *B *p3}) are replaced by this value.
+\item The values of $\vec k_{1,2}^2$ below the general tolerance (\texttt{*15 *B *p1}) are replaced by it.
+\item If the result is NaN or unnaturally large, the trigger of lost convergence is raised.
+\end{itemize}
+
+%-------------------------------------------------------------------
 \subsubsection{Precision and limitations}
-\TODO{tests, precision, computation time, oscillations at low $Q$}
+\label{sec:KPC-DY-precision}
+
+The tests are collected in \texttt{Tests/TMDF\_KPC}. The program \texttt{test\_KPC\_DYconv} compares the values of the integral for $\Sigma_U$ and the $f_1f_1$-parts of $\Sigma_{0,\dots,4}$ at $\sqrt{s}=13$~TeV, and the program \texttt{test\_KPC\_xSec\_DY} compares the cross-sections integrated over typical bins. The TMD distributions are given by an ART25-like model \cite{Moos:2025sal}, lightly fitted to the Drell-Yan data. The reference values were computed by the previous version of the code, which used the adaptive integration over the variables related to $(\alpha,\theta)$ with the tolerance $10^{-4}$. Therefore, it is an independent check of the expression (\ref{KPC:final}).
+
+\textbf{Mode 1} reproduces the reference cross-sections with the relative precision $2\cdot10^{-4}$ or better, which is the expected agreement for this tolerance.
+
+\textbf{Mode 2} has the precision summarized in table~\ref{tab:KPC-precision}. For the cross-sections it is of order $0.1\%$, and never worse than $0.21\%$. It should be compared with the previous version of the fast mode, which used practically the same number of points in the variables related to $(\alpha,\theta)$, and had deviations up to $7.7\%$. The angular structure functions at $Q\geq 50$~GeV deviate from the reference by less than $0.3\%$ of $\Sigma_U$.
+
+\begin{table}[t]
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|c|c|}
+\hline
+~Cross-section integrated over bins~ & ~median~ & ~maximum~
+\\\hline
+~ATLAS-like, $\sqrt{s}=8$~TeV, $66<Q<116$~GeV~ & $0.06\%$ & $0.21\%$
+\\
+~LHCb-like, $\sqrt{s}=13$~TeV, $60<Q<120$~GeV~ & $0.03\%$ & $0.12\%$
+\\
+~E288-like, $\sqrt{s}=39$~GeV, $11<Q<16$~GeV~ & $0.001\%$ & $0.03\%$
+\\\hline
+\end{tabular}
+
+\vspace{0.4cm}
+
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+~$Q$ [GeV]~ & 10 & 25 & 50 & 91 & 150
+\\\hline
+~$\Sigma_U$ at $\sqrt{s}=13$~TeV, maximum~ & ~$15\%$~ & ~$3.3\%$~ & ~$0.9\%$~ & ~$0.25\%$~ & ~$0.2\%$~
+\\\hline
+\end{tabular}
+\caption{\label{tab:KPC-precision} The relative deviation of mode 2 from the reference values. Upper: for the cross-section integrated over bins. Lower: for the structure function $\Sigma_U$, the maximum over the points $|\vec q_T|/Q=0.02,\,0.1,\,0.3$ and $y=0,\,1.2,\,2.5$. The tests are done with an ART25-like model \cite{Moos:2025sal}, lightly fitted to the Drell-Yan data.}
+\end{table}
+
+\textbf{Computation time.} A single evaluation of the integral takes about $0.44$~ms in mode 2, and about $59$~ms in mode 1 (one core). The set of 47 bins (including the integrations over the bins) takes $5.4$~s and $518$~s, correspondingly (16 threads).
+
+\textbf{Limitations.} At LHC energies mode 2 is not reliable for $Q<50$~GeV, see table~\ref{tab:KPC-precision}. The reason is not the change of variables, but the oscillations of the TMD distributions in $k_T$ (see the warning below), which cannot be resolved by a small number of points. In particular, at $Q=10$~GeV and very small $q_T$, the integrand changes the sign, and the integral is a result of strong cancellations. At present, there is no LHC data at such $Q$, and thus this limitation does not affect the phenomenology.
+
+\begin{warning}[features of the integrand, which are to be studied further]
+The integrand shown in fig.~\ref{fig:KPC-landscape} has two features, which originate from the other parts of \texttt{artemide} and from the model of TMD distributions, but not from the algorithm described here. Both of them require further study.
+
+\textbf{Waves (Z-boson case).} They come from the $s$, $c$ and $b$ distributions. In the used model, these distributions are not negligible at $b=25$~GeV$^{-1}$ if $x$ is small, whereas the Hankel transform (in the computation of the $k_T$-grid) is cut at this value. The cut produces oscillations in $k_T$ with the period $2\pi/25\simeq 0.25$~GeV. The nodes of the $k_T$-grid are too sparse to resolve them, and after the interpolation they look like waves with a larger period. The amplitude is $5-10\%$ of the value of $s$ and $c$ distributions, and about $1\%$ for $b$. The $u$ and $d$ distributions do not have this problem. At larger $x$ (low-energy experiments), the oscillations are absent.
+
+\textbf{Negative part (low-energy case).} For the kinematics of fig.~\ref{fig:KPC-landscape}, the integrand is negative at $p\gtrsim 6.4$~GeV, and this region contributes about $-34\%$ of the integral. Almost all of it comes from the $u\bar u$ channel, while the $d\bar d$ channel gives only $-3\%$. The TMD distribution of the $u$-quark changes the sign at $k_T\simeq 3$~GeV. It is not a numerical artifact, since it is reproduced by an independent Hankel transform. However, the size of the effect is due to the model, in which the $\bar u$ distribution is unnaturally wide at $x\sim0.3$, and does not suppress the region of large $k_T$.
+\end{warning}
+%%% computed by Claude (30.12.2026) from the flavor decomposition of the integrand (not a part of the repository)
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{Semi-inclusive deep-inelastic scattering}
 \label{sec:KPC-SIDIS}
-\TODO{to be written after the update of the SIDIS integral}
+
+The function \texttt{KPC\_SIDISconv(Q2,qT,x1,z1,vareps,mu,proc)} evaluates the convolution integral for the semi-inclusive deep-inelastic scattering (SIDIS). The factorization formula, and the relation between the integral and the structure functions are derived in ref.~\cite{Piloneta:2025jjb}. The algorithm is very similar to the Drell-Yan case. Therefore, we follow the same steps as in sec.~\ref{sec:KPC-DY}, and concentrate on the differences.
+
+%-------------------------------------------------------------------
+\subsubsection{Definition of the integral}
+\label{sec:KPC-SIDIS-def}
+
+The integral to consider is
+\begin{eqnarray}\label{KPC:S-def}
+I[F]&=&4 P^+p_h^- \int d\xi \frac{d\zeta}{\zeta} \int d^4k_1 d^4k_2\,
+\delta^{(4)}(q+k_1-k_2)\delta(k_1^2)\delta(k_2^2)
+\delta(k_1^+-\xi P^+)\delta\(k_2^--\frac{p_h^-}{\zeta}\)F,
+\end{eqnarray}
+where $P$ and $p_h$ are the momenta of the target and the produced hadron, $k_1$ and $k_2$ are the momenta of the incoming and outgoing quarks, and $q$ is the momentum of the virtual photon with $q^2=-Q^2$. The function $F$ is a product of the TMD parton distribution function, TMD fragmentation function, and a kinematic kernel $K$,
+\begin{eqnarray}\label{KPC:S-F}
+F=K(\vec k_1,\vec k_2)f_1(\xi,\vec k_1^2;\mu,Q^2)D_1(\zeta,\vec k_2^2;\mu,Q^2),
+\end{eqnarray}
+where the summation over flavors with the factors $e_q^2$ is implied. The external variables are
+\begin{eqnarray}\label{KPC:S-tau}
+\tau^2=-2q^+q^-=Q^2-\vec q_T^2,\qquad x_1=-\frac{q^+}{P^+},\qquad z_1=\frac{p_h^-}{q^-}.
+\end{eqnarray}
+For massless hadrons they are related to the ordinary SIDIS variables as $x_1=x\,\tau^2/Q^2$ and $z_1=z$. Note that $\tau^2$ is now smaller than $Q^2$, and the approach is applicable only for $|\vec q_T|<Q$.
+
+The $\delta$-functions are resolved in the same way as in sec.~\ref{sec:KPC-DY-def}. The momentum fractions are
+\begin{eqnarray}\label{KPC:S-xi}
+\xi&=&\frac{x_1}{2}\(1-\frac{\vec k_1^2}{\tau^2}+\frac{\vec k_2^2}{\tau^2}+\frac{\sqrt{\lambda(\vec k_1^2,\vec k_2^2,-\tau^2)}}{\tau^2}\),
+\qquad
+\frac{1}{\zeta}=\frac{1}{2z_1}\(1+\frac{\vec k_1^2}{\tau^2}-\frac{\vec k_2^2}{\tau^2}+\frac{\sqrt{\lambda(\vec k_1^2,\vec k_2^2,-\tau^2)}}{\tau^2}\),
+\end{eqnarray}
+where $\lambda$ is the triangle function defined after (\ref{KPC:xi}), and the integral becomes
+\begin{eqnarray}\label{KPC:S-k1k2}
+I[F]&=&\int_{R_\xi} d^2\vec k_1 d^2\vec k_2 \frac{2\zeta}{\sqrt{\lambda(\vec k_1^2,\vec k_2^2,-\tau^2)}}
+\delta^{(2)}(\vec q_T+\vec k_1-\vec k_2)F.
+\end{eqnarray}
+At $Q\to\infty$ it turns to the ordinary LP convolution with the factor $2z/Q^2$.
+
+There are two important differences with the Drell-Yan case. First, $\lambda(\vec k_1^2,\vec k_2^2,-\tau^2)\geq \tau^4$, i.e., the root does not vanish, and the integrand has no singularity. Second, the region $R_\xi$ is not defined by the root, but by the restriction $\xi<1$ on the momentum fraction of the parton. To see it, we invert (\ref{KPC:S-xi})
+\begin{eqnarray}\label{KPC:S-k-xi}
+\vec k_1^2=\tau^2\frac{\xi}{x_1}\(\frac{z_1}{\zeta}-1\),\qquad
+\vec k_2^2=\tau^2\frac{z_1}{\zeta}\(\frac{\xi}{x_1}-1\).
+\end{eqnarray}
+Therefore, $\xi\geq x_1$ and $\zeta\leq z_1$, i.e., both momentum fractions move away from their LP values in the opposite directions, and the condition $\zeta<1$ is satisfied automatically. In terms of the transverse momenta, the restriction $\xi<1$ reads
+\begin{eqnarray}\label{KPC:S-Rxi}
+R_\xi:\quad \vec k_2^2<\frac{1-x_1}{x_1}\(\tau^2+x_1\vec k_1^2\).
+\end{eqnarray}
+The boundary is located at $|\vec k_{1,2}|\sim Q/x$. So, at small $x$ the integration region is much larger than in the Drell-Yan case.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.83\textwidth]{Figures/region_SIDIS}
+\caption{\label{fig:KPC-S-region} The integration region for SIDIS at $Q=10$~GeV, $|\vec q_T|=3$~GeV and $x_1=0.6$ (such a large value is taken for visibility) in the planes of the transverse momenta $(|\vec k_1|,|\vec k_2|)$ (upper row), the momentum fractions $(\xi/x_1,\zeta/z_1)$ (middle row), and $\vec \Delta=\vec k_1+\vec k_2$ (lower row). The solid black lines are the boundaries of the region. The dashed black line is $|\vec k_1|+|\vec k_2|=|\vec q_T|$, which is a boundary in the upper and middle rows, and the segment between the foci $b_3$ and $b_4$ in the lower row. The special points $b_i$ are listed in table~\ref{tab:KPC-S-points}. Left column: the lines of constant $p$ (blue) and constant $\nu$ (orange), see (\ref{KPC:S-elliptic}). Right column: the points of the integration rule with 20 points in $p$ and 11 points in $\nu$, see sec.~\ref{sec:KPC-SIDIS-numeric}. In the lower row they cover only a half of the circle, because the second half is taken into account by the symmetry.}
+\end{figure}
+
+\begin{table}[t]
+\renewcommand{\arraystretch}{1.2}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|c|}
+\hline
+~Point~ & Mark & $(|\vec k_1|,|\vec k_2|)$ & $(\xi,\zeta)$ & $(p,\nu)$
+\\\hline\hline
+$b_1$ & $\blacktriangleright$ & \rule[-3.6ex]{0pt}{8.4ex}~$\Ds\(\frac{Q\sqrt{1-x_1}+|\vec q_T|}{x_1},\frac{\sqrt{1-x_1}(Q+|\vec q_T|\sqrt{1-x_1})}{x_1}\)$~ & ~$\Ds\(1,\frac{z_1 x_1 \tau^2}{x_1\tau^2+(Q\sqrt{1-x_1}+|\vec q_T|)^2}\)$~ & $(p_{\text{max}}(0),0)$
+\\\hline
+$b_2$ & $\blacktriangleleft$ & \rule[-3.6ex]{0pt}{8.4ex}~$\Ds\(\frac{Q\sqrt{1-x_1}-|\vec q_T|}{x_1},\frac{\sqrt{1-x_1}(Q-|\vec q_T|\sqrt{1-x_1})}{x_1}\)$~ & ~$\Ds\(1,\frac{z_1 x_1 \tau^2}{x_1\tau^2+(Q\sqrt{1-x_1}-|\vec q_T|)^2}\)$~ & $(p_{\text{max}}(\pi),\pi)$
+\\\hline
+$b_3$ & $\bullet$ & \rule[-3ex]{0pt}{7.2ex}$(|\vec q_T|,0)$ & $\Ds\(x_1,z_1\frac{\tau^2}{Q^2}\)$ & $(0,0)$
+\\\hline
+$b_4$ & $\blacksquare$ & \rule[-3ex]{0pt}{7.2ex}$(0,|\vec q_T|)$ & $\Ds\(x_1\frac{Q^2}{\tau^2},z_1\)$ & $(0,\pi)$
+\\\hline
+$b_5$ & $\blacklozenge$ & \rule[-3ex]{0pt}{7.2ex}$\Ds\(\frac{|\vec q_T|}{2},\frac{|\vec q_T|}{2}\)$ & $\Ds\(\frac{x_1}{2}\[1+\frac{Q}{\tau}\],\frac{2z_1\tau}{\tau+Q}\)$ & ~$\Ds\(0,\frac{\pi}{2}\)$, $\Ds\(0,\frac{3\pi}{2}\)$~
+\\\hline
+$b_6$ & $\bigstar$ & \rule[-3ex]{0pt}{7.2ex}$\Ds\(\frac{\tau\sqrt{1-x_1}}{x_1},\frac{\tau\sqrt{1-x_1}}{x_1}\)$ & $\Ds\(1,z_1x_1\)$ & ~$\Ds\(p_{\text{max}}\(\frac{\pi}{2}\),\frac{\pi}{2}\)$, $\Ds\(p_{\text{max}}\(\frac{\pi}{2}\),\frac{3\pi}{2}\)$~
+\\\hline
+\end{tabular}}
+\caption{\label{tab:KPC-S-points} The special points of the integration region for SIDIS, marked in fig.~\ref{fig:KPC-S-region}. The enumeration follows table~\ref{tab:KPC-points}. The variables $(p,\nu)$ and the function $p_{\text{max}}(\nu)$ are given in (\ref{KPC:S-elliptic}) and (\ref{KPC:S-pmax}).}
+\end{table}
+
+The integration region is shown in fig.~\ref{fig:KPC-S-region}, and its special points are listed in table~\ref{tab:KPC-S-points}. Due to the triangle formed by $\vec q_T$, $\vec k_1$ and $\vec k_2$, three sides of the region in the plane $(|\vec k_1|,|\vec k_2|)$ are the same as in the Drell-Yan case (\ref{KPC:triangle}). However, the last side $b_1b_2$ is not a straight line. It becomes straight in the plane $(\xi,\zeta)$, where it is just $\xi=1$. The TMD distributions are the largest at the points $b_3$ and $b_4$. At $b_4$ the quark has no transverse momentum, and its momentum fraction is exactly $\xi=x$. The TMD distributions vanish at the side $b_1b_2$, because $f_1(\xi)\to0$ at $\xi\to1$. The point $b_1$ is important practically, since it has the smallest value of $\zeta$, for which the fragmentation function is requested (see sec.~\ref{sec:KPC-SIDIS-precision}).
+
+The last $\delta$-function is resolved by
+\begin{eqnarray}\label{KPC:S-Delta}
+\vec k_1=\frac{\vec \Delta-\vec q_T}{2},\qquad \vec k_2=\frac{\vec \Delta+\vec q_T}{2},
+\end{eqnarray}
+and the integral is
+\begin{eqnarray}\label{KPC:S-intDelta}
+I[F]&=&\int_{R_\xi}  d^2\vec \Delta\frac{\zeta}{2\sqrt{\tau^2(Q^2+\vec \Delta^2)+(\vec q_T \vec \Delta)^2}}F.
+\end{eqnarray}
+
+%-------------------------------------------------------------------
+\subsubsection{Elliptic coordinates}
+\label{sec:KPC-SIDIS-elliptic}
+
+In the $\vec\Delta$-plane the boundary $\xi=1$ is a circle
+\begin{eqnarray}\label{KPC:S-circle}
+R_\xi:\quad \(\vec \Delta+h\vec q_T\)^2<(h^2-1)Q^2,\qquad h=\frac{2}{x_1}-1.
+\end{eqnarray}
+The polar coordinates with respect to its center were used in the previous versions of the code \cite{Piloneta:2025jjb}. In these coordinates the region is a rectangle, but the peaks of the TMD distributions are located at $\vec \Delta=\pm\vec q_T$, i.e., far from the center, and close to each other in comparison to the radius of the circle. As a result, the peaks become extremely narrow at small $x$, and can be easily missed by the integration rule. For this reason, we prefer to keep the simple description of peaks at the price of a more complicated boundary.
+
+The peaks are resolved by the elliptic coordinates with the foci at $\vec k_1=0$ and $\vec k_2=0$, which are the same as for the Drell-Yan process
+\begin{eqnarray}\label{KPC:S-elliptic}
+\Delta_{\|}=-\sqrt{p^2+\vec q_T^2}\cos\nu,\qquad \Delta_\perp=p\sin\nu.
+\end{eqnarray}
+The common sign of $\Delta_\|$ is selected such that the relations (\ref{KPC:k1pmk2}) and (\ref{KPC:k12}) for $|\vec k_{1,2}|$ are preserved. The Jacobian is given in (\ref{KPC:jacobian}), and the expression under the root factorizes
+\begin{eqnarray}\label{KPC:S-root}
+\lambda(\vec k_1^2,\vec k_2^2,-\tau^2)=\tau^2(Q^2+\vec \Delta^2)+(\vec q_T \vec \Delta)^2=(Q^2+p^2)(\tau^2+\vec q_T^2 \cos^2\nu).
+\end{eqnarray}
+It is the Drell-Yan expression (\ref{KPC:root}) with $Q^2\to-Q^2$. The boundary (\ref{KPC:S-circle}) depends on $\nu$
+\begin{eqnarray}\label{KPC:S-pmax}
+R_\xi:\quad 0<p<p_{\text{max}}(\nu),\qquad 
+p_{\text{max}}^2(\nu)=\(h|\vec q_T|\cos\nu+\sqrt{(h^2-1)(\tau^2+\vec q_T^2\cos^2\nu)}\)^2-\vec q_T^2,
+\end{eqnarray}
+with $0<\nu<2\pi$. Here, $p_{\text{max}}^2(\nu)$ is positive for any $|\vec q_T|<Q$ and $x<1$. The momentum fractions are
+\begin{eqnarray}\label{KPC:S-xi-elliptic}
+\xi&=&\frac{x_1}{2}\(1-\frac{|\vec q_T|\sqrt{p^2+\vec q_T^2}}{\tau^2}\cos\nu+\frac{\sqrt{(Q^2+p^2)(\tau^2+\vec q_T^2\cos^2\nu)}}{\tau^2}\),
+\qquad
+\zeta=\frac{z_1}{1+a},
+\end{eqnarray}
+where
+\begin{eqnarray}\label{KPC:S-a}
+a=\frac{z_1}{\zeta}-1=\frac{x_1}{\xi}\frac{\vec k_1^2}{\tau^2}.
+\end{eqnarray}
+The variable $a$ is small at large $Q$, and it is non-negative. It is used instead of the direct expression (\ref{KPC:S-xi}) for $\zeta$, because the kernels are proportional to $a$, and the expression (\ref{KPC:S-a}) does not contain cancellations of large numbers.
+
+%-------------------------------------------------------------------
+\subsubsection{Change of variables for $p$}
+\label{sec:KPC-SIDIS-p}
+
+The integral over $p$ is peaked at the same position as in the Drell-Yan case (\ref{KPC:peak}), but there is no singularity at the upper limit. Therefore, the change of variables is simpler
+\begin{eqnarray}\label{KPC:S-v}
+p=c\,\sinh v,\qquad v\in[0,v_m(\nu)],\qquad
+c=\sqrt{M(M+|\vec q_T|)},\qquad v_m(\nu)=\text{arcsinh}\(\frac{p_{\text{max}}(\nu)}{c}\).
+\end{eqnarray}
+In contrast to (\ref{KPC:u}), it is an essential part of the algorithm at any energy, because the upper limit $p_{\text{max}}\sim 2Q/x$ is much larger than the width of the peak even at $Q\sim 1$~GeV. After this change of variables the range of the integration grows only logarithmically with $Q$ and $1/x$. The final expression, which is implemented in the code, is
+\begin{tcolorbox}
+\begin{eqnarray}\label{KPC:S-final}
+I[F]&=&\int_0^{\pi} \frac{d\nu}{\sqrt{\tau^2+\vec q_T^2\cos^2\nu}}\int_0^{v_m(\nu)}dv\,
+\frac{\sqrt{p^2+c^2}\,(p^2+\vec q_T^2 \sin^2\nu)}{\sqrt{(Q^2+p^2)(p^2+\vec q_T^2)}}\,\zeta F,
+\end{eqnarray}
+where $p$ is given in (\ref{KPC:S-v}), and the arguments of $F$ are given in (\ref{KPC:k12}, \ref{KPC:S-xi-elliptic}, \ref{KPC:S-a}).
+\end{tcolorbox}
+\noindent
+The parameter $M$ has the same meaning as in the Drell-Yan case, and the same value $M=1$~GeV. We have checked that in the range $0.1<M<2$~GeV the precision of the integration does not show any systematic dependence on $M$.
+%%% computed by Claude (30.12.2026): scan over 8 values of M with 20 points in p. The scan is not a part of the repository.
+
+The integrand is demonstrated in fig.~\ref{fig:KPC-S-landscape} for three typical cases: a low-energy experiment (HERMES-like), COMPASS, and the future Electron-Ion Collider (EIC). In terms of the transverse momenta (upper row), the peaks at $\vec k_1=0$ and $\vec k_2=0$ are resolved only for the EIC, while at lower energies they merge into a single one. In the elliptic coordinates (middle row), the peak occupies a tiny part of the range of $p$. After the integration over $\nu$, its width (at half of the maximum) is $3\%$ of the range for the low-energy case, $1.7\%$ for COMPASS, and only $0.2\%$ for the EIC. In the variable $v$ (lower row), it is about $20\%$ in all three cases. One can also see the curved boundary $p_{\text{max}}(\nu)$, where the integrand vanishes.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.99\textwidth]{Figures/landscape_SIDIS}
+\caption{\label{fig:KPC-S-landscape} The integrand for the structure function $F_{UU,T}$ in $p\to\pi^+$ SIDIS at $z=0.3$, for the kinematics of a low-energy experiment (left column), COMPASS (central column), and EIC (right column). Upper row: the integrand of (\ref{KPC:S-k1k2}) as a function of transverse momenta (only the part with small $|\vec k_{1,2}|$ is shown). Middle row: the integrand in the elliptic coordinates, as a function of $p$ and $\nu$. Lower row: the integrand of (\ref{KPC:S-final}). Each plot is normalized to its maximum. The negative values are shown in orange. The grid on the surfaces consists of the lines of constant $\nu$ (with the step $\pi/12$), and of constant $p$ (upper and middle rows) or $v$ (lower row, with the step $1/4$). The step in $p$ is $0.25$, $0.5$, $0.5$~GeV in the upper row, and $2$, $5$, $100$~GeV in the middle row (from left to right). The TMD distributions are given by an ART25-like model \cite{Moos:2025sal}, lightly fitted to the Drell-Yan data.}
+\end{figure}
+
+The tail at large $p$ is practically invisible in fig.~\ref{fig:KPC-S-landscape}, but it cannot be dropped. As an example, the region $p>5$~GeV contributes $-6\%$ of the integral in the low-energy case, and $4\%$ in the EIC case. The negative values come from the TMD distributions themselves, and not from the integration algorithm.
+%%% computed by Claude (30.12.2026) from the table landscape_SIDIS.dat
+
+%-------------------------------------------------------------------
+\subsubsection{Kernels}
+\label{sec:KPC-SIDIS-kernels}
+
+The kernels for the structure functions are derived in ref.~\cite{Piloneta:2025jjb}. In the code they are written via two combinations, which are analogous to (\ref{KPC:angles})
+\begin{eqnarray}\label{KPC:S-angles}
+\sinh^2\chi=4a(1+a),
+\qquad
+\sinh\chi\cos\phi=\frac{\sqrt{p^2+\vec q_T^2}\cos\nu+|\vec q_T|(1+2a)}{Q}.
+\end{eqnarray}
+These variables have a simple meaning. In the frame where the virtual photon has no energy, and its momentum is collinear to the momentum of the target, the incoming quark has the energy $\frac{Q}{2}\cosh\chi$ and the transverse momentum $\frac{Q}{2}\sinh\chi$, whereas $\phi$ is the angle between the transverse momenta of the quark and of the produced hadron. The relation to the variables of ref.~\cite{Piloneta:2025jjb} is
+\begin{eqnarray}\label{KPC:S-SL}
+\cosh\chi=1+2a=S+\sqrt{\Lambda},\qquad
+\sinh\chi\cos\phi=\frac{Q^2S+\vec q_T^2\sqrt{\Lambda}}{Q|\vec q_T|},
+\end{eqnarray}
+where $S=(\vec k_1^2-\vec k_2^2)/\tau^2$ and $\Lambda=\lambda(\vec k_1^2,\vec k_2^2,-\tau^2)/\tau^4$. Being written via (\ref{KPC:S-angles}), the kernels have no spurious singularities at $q_T\to 0$. The expressions are given in table~\ref{tab:KPC-S-kernels}. In the code, the combinations (\ref{KPC:S-angles}) are the variables \texttt{sH2} and \texttt{sHcP}.
+
+\begin{table}[t]
+\renewcommand{\arraystretch}{1.7}
+\begin{tabular}{|c|l|l|}
+\hline
+Structure function & ~Process~ & ~Kernel $K$
+\\\hline\hline
+$F_{UU,T}$, $f_1D_1$ & ~\texttt{200n}~ & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds 1+\frac{\sinh^2\chi}{2}$
+\\\hline
+$F_{UU,L}$, $f_1D_1$ & ~\texttt{201n} & ~$\sinh^2\chi$
+\\\hline
+$F_{UU}^{\cos\phi_h}$, $f_1D_1$ & ~\texttt{202n} & ~$-\cosh\chi\,\sinh\chi\cos\phi$
+\\\hline
+$F_{UU}^{\cos2\phi_h}$, $f_1D_1$ & ~\texttt{203n} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds (\sinh\chi\cos\phi)^2-\frac{\sinh^2\chi}{2}$
+\\\hline
+$F_{UU,T}+\varepsilon F_{UU,L}$, $f_1D_1$ & ~\texttt{204n} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds 1+\frac{1+2\varepsilon}{2}\sinh^2\chi$
+\\\hline\hline
+$F_{UU,T}$, $h_1^\perp H_1^\perp$ & ~\texttt{300n} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds-\frac{\sinh^2\chi}{2}\,\frac{X}{4M_h^2}$
+\\\hline
+$F_{UU,L}$, $h_1^\perp H_1^\perp$ & ~\texttt{301n} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds-\sinh^2\chi\,\frac{X}{4M_h^2}$
+\\\hline
+$F_{UU}^{\cos\phi_h}$, $h_1^\perp H_1^\perp$ & ~\texttt{302n} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds\sinh^2\chi\,\frac{(Q^2+\vec q_T^2)\cosh\chi\,\sinh\chi\cos\phi-2Q|\vec q_T|\[1+(\sinh\chi\cos\phi)^2\]}{4M_h^2}$
+\\\hline
+$F_{UU}^{\cos2\phi_h}$, $h_1^\perp H_1^\perp$ & ~\texttt{303n} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds\frac{(Q^2+\vec q_T^2)(2+\sinh^2\chi)\[\sinh^2\chi-2(\sinh\chi\cos\phi)^2\]}{8M_h^2}$
+\\
+& & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds+\frac{Q|\vec q_T|\cosh\chi\,\sinh\chi\cos\phi\[2-\sinh^2\chi+2(\sinh\chi\cos\phi)^2\]}{4M_h^2}$~
+\\\hline
+$F_{UU,T}+\varepsilon F_{UU,L}$, $h_1^\perp H_1^\perp$ & ~\texttt{304n} & \rule[-3.2ex]{0pt}{7.6ex}~$\Ds-\frac{1+2\varepsilon}{2}\sinh^2\chi\,\frac{X}{4M_h^2}$
+\\\hline
+\end{tabular}
+\caption{\label{tab:KPC-S-kernels} The kernels of the convolution integral (\ref{KPC:S-def}) for the unpolarized structure functions. The combinations $\sinh^2\chi$ and $\sinh\chi\cos\phi$ are given in (\ref{KPC:S-angles}), and $\cosh\chi=\sqrt{1+\sinh^2\chi}$. The common factor is $X=4(\vec k_1\vec k_2)=(Q^2+\vec q_T^2)\sinh^2\chi-2Q|\vec q_T|\cosh\chi\,\sinh\chi\cos\phi$. The second column shows the last number of the process array, where \texttt{n=1,2,3} is for the proton, deuteron and neutron targets, correspondingly. $\varepsilon$ is the ratio of the longitudinal and transverse photon fluxes (argument \texttt{vareps}), and $M_h$ is the same as in table~\ref{tab:KPC-kernels}.}
+\end{table}
+
+%-------------------------------------------------------------------
+\subsubsection{Numerical integration}
+\label{sec:KPC-SIDIS-numeric}
+
+The integral (\ref{KPC:S-final}) is evaluated iteratively. In contrast to the Drell-Yan case, the inner integral is the one over $p$, because its upper limit depends on $\nu$. The two regimes of integration are switched by the same flag \texttt{INTEGRATION\_MODE}.
+
+\textbf{Mode 1 (adaptive)} is the same as for the Drell-Yan case: both integrals are computed by the adaptive Gauss-Kronrod rule (G7K15), and the tolerance of the inner integral is 10 times smaller.
+
+\textbf{Mode 2 (fixed number of points).} The integral over $\nu$ is computed by the midpoint rule (\ref{KPC:midpoint}) with 11 points. The integral over $v$ is computed by the Gauss-Legendre rule with 20 points if $x_1>0.1$, and by the Kronrod rule with 41 points if $x_1<0.1$. In total, it is 220 or 451 points. The positions of the points are shown in fig.~\ref{fig:KPC-S-region}~(right column).
+
+The number of points at $x_1<0.1$ is increased for two reasons. First, the range of the integration over $v$ is longer at small $x$. Second, the TMD distributions at small $x$ have oscillations in $k_T$ (see the warning below). The rules were compared at the points of table~\ref{tab:KPC-S-precision}. With 20 points in $v$ at all values of $x$, the deviations reach $3.5\%$ at small $q_T$, and an increase of the number of points in $\nu$ up to 81 does not improve it. With 41 points, the deviations at small $q_T$ do not exceed $1\%$.
+%%% computed by Claude (30.12.2026): scan over the number of points in nu and p. The scan is not a part of the repository.
+
+The protections are the same as in sec.~\ref{sec:KPC-DY-numeric}, with $x_2$ replaced by $z_1$. In addition, the integrand is set to zero if $\xi\geq 1$, which could happen at the boundary due to the rounding.
+
+%-------------------------------------------------------------------
+\subsubsection{Precision and limitations}
+\label{sec:KPC-SIDIS-precision}
+
+The test program is \texttt{Tests/TMDF\_KPC/test\_KPC\_SIDISconv}. It computes the $f_1D_1$-parts of all structure functions listed in table~\ref{tab:KPC-S-kernels} for $p\to\pi^+$ at 60 kinematic points, which cover the range from HERMES to EIC. The TMD distributions are given by an ART25-like model \cite{Moos:2025sal}, lightly fitted to the Drell-Yan data. The reference values were computed by the previous version of the code, which used the adaptive integration over the polar coordinates in the circle (\ref{KPC:S-circle}). Since some structure functions are small or change the sign, all deviations are given relative to the largest structure function at the same kinematic point.
+
+\textbf{Mode 1} agrees with the reference within $0.1\%$, with the typical deviation $3\cdot10^{-5}$ or smaller. The single exception is a value at $x=0.01$, which deviates by $0.5\%$. In this case the inaccurate number is the reference one, because it violates the relation between the values of $F_{UU,T}$, $F_{UU,L}$ and $F_{UU,T}+\varepsilon F_{UU,L}$, while the new values satisfy it.
+
+\textbf{Mode 2} has the precision summarized in table~\ref{tab:KPC-S-precision}. The median deviation of $F_{UU,T}$ is $0.07\%$. At $|\vec q_T|/Q\leq0.25$ the deviations do not exceed $1\%$. The previous version of the fast mode had deviations larger than $10\%$ for about a half of the considered points, and up to $350\%$ at small $x$, most probably because it missed the peaks of the integrand.
+
+\begin{table}[t]
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|c|c|c|c|}
+\hline
+~$\sqrt{s}$ [GeV]~ & ~$Q$ [GeV]~ & ~$x$~ & ~$|\vec q_T|/Q\leq 0.25$~ & ~$|\vec q_T|/Q=0.7$~
+\\\hline
+7.26 & 1.5 & 0.05 & $0.10\%$ & $0.02\%$
+\\
+7.26 & 2.5 & 0.2 & $0.49\%$ & $0.04\%$
+\\\hline
+17.3 & 1.5 & 0.01 & $0.90\%$ & --
+\\
+17.3 & 3 & 0.05 & $0.15\%$ & $0.12\%$
+\\
+17.3 & 3 & 0.5 & $0.13\%$ & ~$<0.01\%$~
+\\
+17.3 & 5 & 0.2 & $0.23\%$ & $0.44\%$
+\\\hline
+140 & 5 & ~0.007~ & $0.21\%$ & --
+\\
+140 & 10 & 0.05 & $0.09\%$ & $0.30\%$
+\\
+140 & 30 & 0.1 & $1.0\%$ & $1.9\%$
+\\
+140 & 50 & 0.4 & $0.59\%$ & $0.50\%$
+\\\hline
+\end{tabular}
+\caption{\label{tab:KPC-S-precision} The maximal deviation of mode 2 from the reference values for the $f_1D_1$-parts of the structure functions, relative to the largest structure function at the same point. The maximum is taken over all structure functions, $z=0.3$ and $0.6$, and $|\vec q_T|/Q=0.05,\,0.25$ (for $x\leq 0.01$, $|\vec q_T|/Q=0.05,\,0.15,\,0.25$) in the fourth column. The points with $|\vec q_T|/Q=0.7$ are not computed at $x\leq0.01$, because they require too small $\zeta$. The tests are done with an ART25-like model \cite{Moos:2025sal}, lightly fitted to the Drell-Yan data.}
+\end{table}
+
+\textbf{Computation time.} A single evaluation of the integral takes about $0.42$~ms at $x_1>0.1$ and $0.84$~ms at $x_1<0.1$ in mode 2, and about $37$~ms in mode 1 (one core).
+
+\textbf{Limitations.} The integral covers the fragmentation functions at values of $\zeta$ much smaller than $z$. The minimal value is reached at the point $b_1$,
+\begin{eqnarray}\label{KPC:S-zmin}
+\zeta_{\text{min}}=\frac{z_1 x_1 \tau^2}{x_1\tau^2+(Q\sqrt{1-x_1}+|\vec q_T|)^2},
+\end{eqnarray}
+which is $\zeta_{\text{min}}\simeq x z$ at small $q_T$, and even smaller at large $q_T$. The sets of collinear fragmentation functions, and the grids of the TMD fragmentation functions have a lower limit in $\zeta$, typically $10^{-3}$. If $\zeta_{\text{min}}$ is below this limit, the computation is terminated. For example, at $x=0.01$ and $z=0.3$ it happens for $|\vec q_T|/Q\gtrsim 0.4$.
+
+\begin{warning}[strange-quark distribution at small $x$ and low $Q$]
+The oscillations of the TMD distributions in $k_T$, discussed in the end of sec.~\ref{sec:KPC-DY-precision}, are much stronger at low $Q$. In the used model, the distribution of the $s$-quark at $x\simeq0.01$ and $Q=1.5$~GeV is still $16\%$ of its maximum at $b=25$~GeV$^{-1}$, where the Hankel transform is cut. In the $k_T$-space, it has a narrow peak at $k_T\lesssim0.2$~GeV, which is about 20 times higher than the $u$-quark distribution, and changes the sign at $k_T\simeq0.2$, $0.45$ and $0.9$~GeV. Consequently, the integrand also changes the sign, and the structure functions at $x\sim0.01$ and $Q\sim1.5$~GeV are the result of strong cancellations. It is one of the reasons to use 41 points at $x_1<0.1$. Once this problem is solved, the number of points should be revised.
+\end{warning}
+%%% computed by Claude (30.12.2026) from the TMD distributions in b- and kT-spaces (not a part of the repository)
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%% bibliography for the stand-alone compilation (uncomment, once there is a \cite in this chapter)
-% \ifSubfilesClassLoaded{\bibliography{../../artemide/bibfile}}{}
+\subsection{Comparison with the leading power limit}
+\label{sec:KPC-LP}
+
+At $Q\to\infty$ and fixed $\vec q_T$, the integrals (\ref{KPC:k1k2}) and (\ref{KPC:S-k1k2}) turn to the LP convolutions. The latter can be computed as one-dimensional Hankel integrals
+\begin{eqnarray}\label{KPC:LP}
+\text{Drell-Yan:}\quad
+I_{\text{LP}}&=&\frac{1}{\pi Q^2}\int_0^\infty bdb\,J_0(b|\vec q_T|)f_1(x_1,b;Q,Q^2)f_2(x_2,b;Q,Q^2),
+\\\nn
+\text{SIDIS:}\quad
+I_{\text{LP}}&=&\frac{z_1}{\pi Q^2}\int_0^\infty bdb\,J_0(b|\vec q_T|)f_1(x_1,b;Q,Q^2)D_1(z_1,b;Q,Q^2),
+\end{eqnarray}
+where the TMD distributions in the position space are normalized as $f(x,\vec k^2)=\int \frac{d^2\vec b}{(2\pi)^2}e^{i(\vec b\vec k)}f(x,b)$, and the summation over flavors is implied. It provides an additional test of the algorithm, since the LP integral is evaluated in a different space, and does not use the $k_T$-grids.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.8\textwidth]{Figures/LPlimit}
+\caption{\label{fig:KPC-LP} The ratio of the convolution integral with KPCs to its LP limit (\ref{KPC:LP}) as a function of $Q$ at fixed $|\vec q_T|$. Left column: Drell-Yan process $p+p\to\gamma^*$ ($\Sigma_U$) at $x_1=x_2=0.1$. Right column: SIDIS $p\to\pi^+$ ($F_{UU,T}$, $f_1D_1$-part) at $x_1=0.1$ and $z_1=0.3$. Upper row: the ratio. Lower row: the deviation of the ratio from unity. The lines are computed with mode 1, and the points with mode 2. The lines start at $Q=2.5|\vec q_T|$ (for $|\vec q_T|=0.5$~GeV, at $Q=1.5$~GeV). The factorization scale is $\mu=Q$. The TMD distributions are given by an ART25-like model \cite{Moos:2025sal}, lightly fitted to the Drell-Yan data.}
+\end{figure}
+
+The ratio $I/I_{\text{LP}}$ is shown in fig.~\ref{fig:KPC-LP}. For all values of $q_T$ the lines converge to unity. At $Q\simeq 90$~GeV the deviation is about $0.5\%$ for the Drell-Yan process, and $0.1-0.2\%$ for SIDIS. The effect of KPCs becomes sizable at $Q\sim10$~GeV, where it is $12-18\%$ for the Drell-Yan process and $2-12\%$ for SIDIS, and at $Q\sim 2$~GeV it is of the order of the LP term or larger in the Drell-Yan case. The deviation decreases slower than $Q^{-2}$ (see the lower row). It is natural, because the size of KPCs is determined by $\vec k_{1,2}^2/Q^2$, and the evolution makes the TMD distributions wider at larger $Q$. The small irregularity at $Q\simeq5$~GeV is located at the threshold of the $b$-quark. The LP integral has a jump there, while in the integral with KPCs this jump is smeared by the interpolation in $Q$ of the $k_T$-grids.
+%%% computed by Claude (30.12.2026), the table is Figures/LPlimit.dat
+
+Let us emphasize that the convergence takes place only at fixed $q_T$. If the ratio $|\vec q_T|/Q$ is fixed, the corrections $\sim \vec q_T^2/Q^2$ do not vanish. For example, at $Q=190$~GeV the integrals exceed their LP limits by $0.6\%$ (Drell-Yan) and $0.7\%$ (SIDIS) for $|\vec q_T|/Q=0.05$, but by $10\%$ and $47\%$ for $|\vec q_T|/Q=0.25$. In this comparison $x_{1}$, $x_2$ and $z_1$ are fixed. In the cross-section there is an additional effect, since these variables depend on $\vec q_T^2/Q^2$ by themselves.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%% bibliography for the stand-alone compilation
+\ifSubfilesClassLoaded{\bibliography{../bibfile}}{}
 
 \end{document}

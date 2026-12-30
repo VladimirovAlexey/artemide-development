@@ -3653,8 +3653,8 @@ polarized DY
 \begin{itemize}
 \item[\textbf{Ver.3.06}]
 \begin{itemize}
-	\item \textbf{TMDX\_DY\_bin} Added dedicated W-window in the case of INTEGRATION\_MODE=2.
-	\item \textbf{TMDF\_KPC} Rewriting convolution integrals (test and change of variables).
+	\item \textbf{TMDX\_DY\_bin} Added dedicated W-boson-window in the case of INTEGRATION\_MODE=2.
+	\item \textbf{TMDF\_KPC} Rewriting convolution integrals for both SIDIS and DY (change to elliptic variables and resolution of peaks). Made multiple tests.
 	\item \textbf{TMDF\_KPC} Added angular coefficient for W-boson production, processes: 40, ..., 44, 50, ..., 54, 60, ..., 64.
 	\item \textbf{aTMDe\_ktGrid} Updated the code for \text{aTMDe\_ktGrid}, with a possibility to make a subgrid with fixed Q. This sub-grid version is called from integrators, speeding up the computation (avoid reconstruction of Q value for each call).
 	\item \textbf{TMDF\_KPC} Removed the processes \{2101,2111,2121,2131,2141...,3101 ... 3109\} from the KPC processing. These are SIDIS processes with mixed hadron states, as they are deprecated in the previous version and prevents this update.
