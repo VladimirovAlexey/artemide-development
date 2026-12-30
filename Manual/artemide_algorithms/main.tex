@@ -7,7 +7,7 @@
 %%%
 %%% To add a chapter:
 %%%     1) copy the folder of any chapter, rename the folder and the tex-file
-%%%     2) add \subfile{Name/Name} below
+%%%     2) add \clearpage and \subfile{Name/Name} below (each chapter starts from a new page)
 %%%
 %%% Packages and commands are in preamble.tex. Bibliography is in bibfile.bib.
 %%% The class revtex4 has no \chapter, so the top level of a chapter is \section
@@ -27,6 +27,10 @@ Description of the numerical algorithms used in the \texttt{artemide} package.
 \end{abstract}
 \maketitle
 
+%%% only sections and subsections (A,B,C) in the table of contents (revtex4 ignores tocdepth)
+\makeatletter
+\def\l@subsubsection#1#2{}
+\makeatother
 \tableofcontents
 
 %%%%%%%%%%%%%%%%%%%%%%%%% INTRODUCTION %%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -37,9 +41,11 @@ This document collects the details of the numerical implementations used in \tex
 Each section is devoted to a single algorithm, and can be read independently. In the beginning of a section, the corresponding module, functions, and the version of \texttt{artemide} are specified.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%% CHAPTERS %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\clearpage
 \subfile{KPC_convolution/KPC_convolution}
 
 %%%%%%%%%%%%%%%%%%%%%%%% BIBLIOGRAPHY %%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\clearpage
 \bibliography{bibfile}
 
 \end{document}
