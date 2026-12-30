@@ -1,0 +1,45 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%% Algorithms of artemide: main file
+%%%
+%%% Each chapter is a separate folder:
+%%%     Name/Name.tex   -- text of the chapter (can be compiled alone, from its own folder)
+%%%     Name/Figures/   -- figures of the chapter
+%%%
+%%% To add a chapter:
+%%%     1) copy the folder of any chapter, rename the folder and the tex-file
+%%%     2) add \subfile{Name/Name} below
+%%%
+%%% Packages and commands are in preamble.tex. Bibliography is shared with the manual.
+%%% The class revtex4 has no \chapter, so the top level of a chapter is \section
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[prd,nofootinbib,eqsecnum,final]{revtex4}
+
+\input{preamble}
+\usepackage{subfiles}
+
+\begin{document}
+
+\title{Algorithms of \texttt{artemide}}
+\author{Alexey A. Vladimirov \\ \today}
+\noaffiliation
+\begin{abstract}
+Description of the numerical algorithms used in the \texttt{artemide} package.
+\end{abstract}
+\maketitle
+
+\tableofcontents
+
+%%%%%%%%%%%%%%%%%%%%%%%%% INTRODUCTION %%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}
+
+This document collects the details of the numerical implementations used in \texttt{artemide}: integrals, grids, interpolations, etc. It explains how a given quantity is computed, why this particular method was selected, and which precision it has. It complements the user manual, which describes the interface and the physics input of the modules. For applications of \texttt{artemide} see refs.~\cite{Scimemi:2017etj, Scimemi:2019cmh, Moos:2023yfa}.
+
+Each section is devoted to a single algorithm, and can be read independently. In the beginning of a section, the corresponding module, functions, and the version of \texttt{artemide} are specified.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%% CHAPTERS %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subfile{KPC_convolution/KPC_convolution}
+
+%%%%%%%%%%%%%%%%%%%%%%%% BIBLIOGRAPHY %%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\bibliography{../artemide/bibfile}
+
+\end{document}

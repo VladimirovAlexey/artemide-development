@@ -1,0 +1,44 @@
+\documentclass[../main]{subfiles}
+
+\begin{document}
+%%% figures: \includegraphics{Figures/name} works in both, stand-alone and main, compilations
+
+\section{Convolution integral with kinematic power corrections}
+\label{sec:KPC}
+
+\implementation{TMDF\_KPC}{KPC\_DYconv, KPC\_SIDISconv}{3.06}
+
+\TODO{purpose of the integral, references}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Drell-Yan}
+\label{sec:KPC-DY}
+
+\subsubsection{Definition of the integral}
+\TODO{convolution integral, resolution of delta-functions, variables $\xi_{1,2}$ and $\vec k_{1,2}$}
+
+\subsubsection{Elliptic coordinates}
+\TODO{coordinates $(p,\nu)$, Jacobian, integration domain, final form of the integral}
+
+\subsubsection{Change of variables for $p$}
+\TODO{peak at small $p$, singularity at $p=Q$, variable $u$}
+
+\subsubsection{Kernels}
+\TODO{list of kernels in the variables of integration}
+
+\subsubsection{Numerical integration}
+\TODO{order of integrals, adaptive mode, mode with fixed number of points}
+
+\subsubsection{Precision and limitations}
+\TODO{tests, precision, computation time, oscillations at low $Q$}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Semi-inclusive deep-inelastic scattering}
+\label{sec:KPC-SIDIS}
+\TODO{to be written after the update of the SIDIS integral}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%% bibliography for the stand-alone compilation (uncomment, once there is a \cite in this chapter)
+% \ifSubfilesClassLoaded{\bibliography{../../artemide/bibfile}}{}
+
+\end{document}

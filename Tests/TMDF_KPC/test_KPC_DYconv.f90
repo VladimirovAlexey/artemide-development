@@ -14,7 +14,7 @@
 !     Total: 45 kinematic points x 6 kernels = 270 values
 !   x1,x2 as in TMDX_DY_point: x1,2 = sqrt((Q^2+qT^2)/s) exp(+-y)
 !
-!   NP parameters: uTMDPDF SV19 replica 0 (same as Tests/TMDX_DY tests).
+!   NP parameters: ART25-like set for TMDR and uTMDPDF (see NP_TMDR, NP_uTMDPDF below).
 !
 !   INI file Tests/TMDF_KPC/test_KPC.atmde must have:
 !     *4  *F  *p1 = T    (uTMDPDF kT-grid is prepared; the grid path is what we benchmark)
@@ -24,6 +24,9 @@
 !     - if the reference file does not exist, it is created from the current run;
 !     - otherwise the current run is compared with the reference;
 !     - command-line argument "ref" forces overwriting the reference.
+!   The reference is valid only for the model and NP parameters it was computed with.
+!   After changing them, regenerate it with INTEGRATION_MODE=1 (adaptive) in src/TMDF_KPC.f90,
+!   and then compare the other integration modes with it.
 !
 !   Compile and run from the artemide root directory:
 !     make program TARGET=Tests/TMDF_KPC/test_KPC_DYconv.f90
@@ -43,11 +46,13 @@ character(*), parameter :: prefix  = 'Tests/TMDF_KPC/'
 character(*), parameter :: reffile = 'Tests/TMDF_KPC/test_KPC_DYconv_ref.dat'
 character(*), parameter :: outfile = 'Tests/TMDF_KPC/test_KPC_DYconv.out'
 
-!---- NP parameters (uTMDPDF SV19 replica 0; same as Tests/TMDX_DY) ----
-real(dp), parameter :: NP(12) = [ &
-    0.874245_dp, 0.913883_dp, 0.991563_dp, 6.05412_dp,  &
-    0.353908_dp, 46.6064_dp,  0.115161_dp, 1.53235_dp,  &
-    1.31966_dp,  0.434833_dp, 0.0_dp,      0.0_dp       ]
+!---- NP parameters (ART25-like models of TMDR and uTMDPDF; must be updated if src/Model changes) ----
+real(dp), parameter :: NP_TMDR(4) = [ &
+    1.2_dp, 0.0774868_dp, 0.0282233_dp, 0.236881_dp ]
+real(dp), parameter :: NP_uTMDPDF(12) = [ &
+    0.655258_dp, 0.330587_dp, 0.614791_dp,  5.53932_dp, &
+    44.5678_dp,  0.83603_dp,  0.0383789_dp, 7.37422_dp, &
+    0.0_dp,      1.0_dp,      0.0_dp,       0.04_dp     ]
 
 !---- Kinematics ----
 real(dp), parameter :: s_val = 13000._dp**2
@@ -74,7 +79,7 @@ integer,  parameter :: NTOT = NPT*NK            ! 270 values
 integer,  parameter :: NREP = 3
 
 !---- threshold to list individual deviations (relative to Sigma_U at the same point) ----
-real(dp), parameter :: TOL_LIST = 1.e-8_dp
+real(dp), parameter :: TOL_LIST = 1.e-3_dp
 !---- below this fraction of |Sigma_U| the plain relative difference is not meaningful ----
 real(dp), parameter :: SMALL_FRAC = 1.e-3_dp
 
@@ -104,7 +109,8 @@ end if
 
 !---- setting NP parameters (this also builds the TMD grids) ----
 call Clock(t_tmp)
-call artemide_SetNPparameters_uTMDPDF(NP)
+call artemide_SetNPparameters_TMDR(NP_TMDR)
+call artemide_SetNPparameters_uTMDPDF(NP_uTMDPDF)
 call Clock(t_grid)
 t_grid = t_grid - t_tmp
 
@@ -247,11 +253,32 @@ subroutine ComputeDeviations()
     end do
 end subroutine ComputeDeviations
 
+!!! median of the array (insertion sort of a local copy; arrays here are short)
+function Median(a)
+    real(dp), intent(in) :: a(:)
+    real(dp) :: Median, b(size(a)), t
+    integer  :: i, j, n
+    n = size(a)
+    if(n == 0) error stop 'test_KPC_DYconv: median of an empty array.'
+    b = a
+    do i = 2, n
+        t = b(i)
+        j = i-1
+        do while(j >= 1)
+            if(b(j) <= t) exit
+            b(j+1) = b(j)
+            j = j-1
+        end do
+        b(j+1) = t
+    end do
+    Median = 0.5_dp*(b((n+1)/2) + b(n/2+1))
+end function Median
+
 subroutine PrintHeader()
     character(len=200) :: ln
     call OutLine(repeat('=',100))
     call OutLine('  test_KPC_DYconv: direct benchmark of KPC_DYconv (TMDF_KPC), f1*f1 kernels')
-    call OutLine('  sqrt(s)=13 TeV  p+p  mu=Q   NP: uTMDPDF SV19 rep.0')
+    call OutLine('  sqrt(s)=13 TeV  p+p  mu=Q   NP: ART25-like')
     write(ln,'(2X,"points: ",I0," kinematic x ",I0," kernels = ",I0," values;  repetitions: ",I0)') &
         NPT, NK, NTOT, NREP
     call OutLine(trim(ln))
@@ -310,16 +337,16 @@ subroutine PrintComparison()
     !---- summary per kernel ----
     call OutLine('')
     call OutLine('  Summary per kernel:')
-    write(ln,'(2X,A8,2(1X,A14))') 'kernel', 'max rdU', 'max rdRel'
+    write(ln,'(2X,A8,3(1X,A14))') 'kernel', 'max rdU', 'median rdU', 'max rdRel'
     call OutLine(trim(ln))
-    call OutLine('  '//repeat('-',40))
+    call OutLine('  '//repeat('-',55))
     do ik = 1, NK
         maxU   = maxval(rdU(:,ik))
         maxRel = maxval(rdRel(:,ik))
         if(maxRel >= 0._dp) then
-            write(ln,'(2X,A8,2(1X,ES14.4))') KERNEL_NAME(ik), maxU, maxRel
+            write(ln,'(2X,A8,3(1X,ES14.4))') KERNEL_NAME(ik), maxU, Median(rdU(:,ik)), maxRel
         else
-            write(ln,'(2X,A8,1X,ES14.4,1X,A14)') KERNEL_NAME(ik), maxU, '(n/a)'
+            write(ln,'(2X,A8,2(1X,ES14.4),1X,A14)') KERNEL_NAME(ik), maxU, Median(rdU(:,ik)), '(n/a)'
         end if
         call OutLine(trim(ln))
     end do

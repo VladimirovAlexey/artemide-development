@@ -1,0 +1,63 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%% Common preamble for all chapters (packages and commands)
+%%% It is loaded by main.tex, and (via subfiles) by each chapter
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage{graphicx,color}
+\usepackage{bm}% bold math
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usepackage[most]{tcolorbox}
+\usepackage{multirow}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{hyperref}
+
+%%%%%%%%%%%%%%%%%% Commands (same as in the artemide manual) %%%%%%
+\newcommand{\Ds}{\displaystyle}
+\newcommand{\nn}{\nonumber}
+
+\newcommand{\tr}{\mathrm{tr}}
+\newcommand{\Tr}{\mathrm{Tr}}
+\newcommand{\sign}{\text{sign}}
+\newcommand{\const}{\text{const.}}
+\newcommand{\Li}{\text{Li}}
+
+\renewcommand{\(}{\left(}
+\renewcommand{\)}{\right)}
+\renewcommand{\[}{\left[}
+\renewcommand{\]}{\right]}
+
+\renewcommand{\Im}{\text{Im}}
+\renewcommand{\Re}{\text{Re}}
+
+\renewcommand{\vec}[1]{\bm{#1}}
+
+\newcommand{\red}[1]{{\color[rgb]{1,0,0} #1}}
+\newcommand{\blue}[1]{{\color{blue} #1}}
+\newcommand{\gray}[1]{{\color{gray} #1}}
+
+%%%%%%%%%%%%%%%%%% Commands for this document %%%%%%%%%%%%%%%%%%%%%
+%%% mark for the unfinished parts
+\newcommand{\TODO}[1]{\red{[TODO: #1]}}
+
+%%% box at the beginning of a chapter: {module}{functions}{version of artemide}
+\newcommand{\implementation}[3]{%
+\begin{tcolorbox}[title=Implementation in \texttt{artemide}]
+\begin{tabular}{ll}
+Module: & \texttt{#1}\\
+Functions: & \texttt{#2}\\
+Described version: & #3
+\end{tabular}
+\end{tcolorbox}}
+
+%%% Fortran code
+\lstdefinestyle{artemide}
+{
+    language=[90]Fortran,
+    basicstyle=\small\ttfamily,
+    commentstyle=\color{gray},
+    breaklines=true,
+    frame=single
+}
+\lstset{style=artemide}

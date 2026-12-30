@@ -1,0 +1,11 @@
+#tex trash
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.bak
+*.toc
+*.blg
+*.fls
+*.fdb_latexmk
+*Notes.bib

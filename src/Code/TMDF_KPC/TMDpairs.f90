@@ -11,7 +11,6 @@ real(dp)::param
 integer::h1,h2
 
 !increment counter
-GlobalCounter=GlobalCounter+1
 LocalCounter=LocalCounter+1
 
 h1=process(1)

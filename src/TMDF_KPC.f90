@@ -9,6 +9,7 @@
 !    ver 3.03: optimization of integration algorithms (Sara&Oscar, 14.01.2026)
 !    ver 3.04: fixing various issues (AV, 26.06.2026)
 !    ver 3.06: Update to use of side=1,2 in TMDpairs (AV: 14.12.2026)
+!    ver 3.06: DY convolution is rewritten in elliptic coordinates (AV: 30.12.2026)
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 module TMDF_KPC
 use aTMDe_Numerics
@@ -28,9 +29,9 @@ implicit none
 
 private
 
-!!!!!! 1=accurate but slow
-!!!!!! 2=fast but not accurate
-#define INTEGRATION_MODE 1
+!!!!!! 1=adaptive integration, accurate but slow (for reference computations)
+!!!!!! 2=fixed number of points, fast but less accurate (for fits)
+#define INTEGRATION_MODE 2
 
 character (len=8),parameter :: moduleName="TMDF-KPC"
 character (len=5),parameter :: version="v3.06"
@@ -60,11 +61,16 @@ real(dp)::toleranceINT
 real(dp)::qTMIN
 
 !increment counters
-integer::GlobalCounter=0 !!!total counter of calls of TMD pairs (per session, it is reset by aTMDe_control)
-integer::LocalCounter=0 !!!counter of calls of TMD pairs within the current integrand (reset each integral call)
+!!!counter of calls of TMD pairs within the current integrand (reset each integral call)
+!!!It is used for tests (it is thread-private)
+integer::LocalCounter=0
+!$OMP THREADPRIVATE(LocalCounter)
 
 ! parameter of TMD proportionality
 real(dp)::M2=1._dp
+real(dp)::Mh=1._dp
+!!! typical width of TMD [GeV], used only to distribute integration points in KPC_DYconv
+real(dp),parameter::Mwidth=1._dp
 
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!! Public declarations
@@ -89,7 +95,6 @@ subroutine TMDF_KPC_Initialize(file,prefix)
     character(len=:),allocatable::path
     logical::initRequired
     integer::FILEver,messageTrigger
-    real(dp)::dummy
 
     if(started) return
 
@@ -122,8 +127,8 @@ subroutine TMDF_KPC_Initialize(file,prefix)
     !!! mass parameter
     call MoveTO(51,'*B   ')
     call MoveTO(51,'*p2  ')
-    read(51,*) dummy
-    M2=dummy**2
+    read(51,*) Mh
+    M2=Mh**2
 
     call MoveTO(51,'*15  ')
     call MoveTO(51,'*p1  ')
@@ -194,7 +199,6 @@ subroutine TMDF_KPC_Initialize(file,prefix)
     Warning_Handler=Warning_OBJ(moduleName=moduleName,messageCounter=0,messageTrigger=messageTrigger)
 
     convergenceLost=.false.
-    GlobalCounter=0
     LocalCounter=0
 
     if(.not.EWinput_IsInitialized()) then
@@ -313,7 +317,6 @@ end subroutine TMDF_KPC_convergenceISlost
 !Resets the counters
 subroutine TMDF_KPC_ResetCounters()
     convergenceLost=.false.
-    GlobalCounter=0
     call Warning_Handler%Reset()
 end subroutine TMDF_KPC_ResetCounters
 
@@ -322,36 +325,37 @@ end subroutine TMDF_KPC_ResetCounters
 !!!--------------------------------------------------------------------------------------------------
 
 
-!!!--------------------------------------------------------------------------------------------------
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !!! Function that computes the integral for KPC convolution in DY
 !!! proc1 = (int,int,int) is the process def for TMD*TMD, and for the integral kernel
 !!! Q2, qT, x1,x2, mu are usual DY variables
 !!! NOTE: that Q2 is DY kinematic variable, and mu is the factorization scale
-!!! THIS IS A SYMMETRIC VERSION (i.e. it should contain only cos(theta)
+!!! THIS IS A SYMMETRIC VERSION (i.e. the integrand should depend only on cos(nu))
 !!!-----
-!!! The integral is 2D, over theta and alpha (which are complicated combinations)
-!!! First evaluate over theta (0,pi), then over alpha (0,pi/2)
-!!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-!!! ATTENTION: The integral has been updated in order to fit the KPCs.
-!!! When we started working on the fit of DY data with KPCs, we realized that the integration over alpha
-!!! was very slow because the integrand was not particularly smooth and featured a peak that, depending
-!!! on the values of Q and qT, could become quite narrow. To address this, we implemented a change of
-!!! variables (described below) and began working with a new variable, omega, which ranges from –1 to 1.
-!!! In its final form, the integral is evaluated first over theta (0,pi) and then over omega (–1,1),
-!!! using the K15 integration method for both integrations.
-!!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-!!! NOTE: For computing observables that require this convolution integral, we recommend using
-!!! the previous version with the integration over alpha, or alternatively the new version but with an
-!!! adaptive method such as GK or SA, since using K15 together with the new change of variables
-!!! sacrifices a bit of precision (though not too much) in order to prioritize speed.
+!!! The integral is 2D, over Delta=k1-k2 (the difference of transverse momenta of partons).
+!!! It is computed in the elliptic coordinates (p,nu), with foci at k1=0 and k2=0
+!!!     Delta_parallel = sqrt(p^2+qT^2) cos(nu),    Delta_perp = p sin(nu),
+!!! where parallel/perp is with respect to qT, and p in (0,Q), nu in (0,2pi).
+!!! In these coordinates |k1|,|k2| = (sqrt(p^2+qT^2) +/- qT cos(nu))/2, and the boundary is just p=Q.
+!!! The integrand is symmetric in nu, so the integral is over (0,pi) and doubled.
+!!!
+!!! First evaluate over nu, then over p.
+!!! The integrand is peaked at small p, so p is replaced by u in (0,pi/2) (see Integrand_forU)
+!!!
+!!! MODE 1: adaptive Gauss-Kronrod for both integrals
+!!! MODE 2: 20-point Gauss for u, and 11 equally spaced points for nu (220 calls of TMD_pair).
+!!!         Typical precision is ~0.1% for bins at Q~MZ.
+!!!         ATTENTION: it is not reliable at Q<50 GeV for LHC energies (3% at Q=25, 15% at Q=10),
+!!!         because of oscillations of s,c,b TMDs in kT. (to be fixed)
+!!!-----
 function KPC_DYconv(Q2,qT_in,x1,x2,mu,proc1)
     real(dp),intent(in)::Q2,qT_in,x1,x2,mu
     integer,intent(in),dimension(1:3)::proc1
     real(dp)::KPC_DYconv
 
-    real(dp)::tau2,deltaT,qT
-    real(dp) :: delta,rho,atan_rho
+    real(dp)::tau2,qT,qT2
+
+    real(dp)::cc,vm
 
     if(.not.started) error stop ErrorString('KPC_DYconv is called but TMDF_KPC is not initialized.',moduleName)
 
@@ -373,40 +377,28 @@ function KPC_DYconv(Q2,qT_in,x1,x2,mu,proc1)
 
     LocalCounter=0
 
-    tau2=Q2+qT**2
-    deltaT=qT**2/tau2
+    qT2=qT**2
+    tau2=Q2+qT2
 
-    !!!!! These are parameters for used to change variables in OMEGA function (they are global for this call)
-    ! First case: Q is much greater than qT -> the position of the peak needs to be corrected
-    if (Sqrt(Q2)/qT > 39.d0) then
-        delta=qT/Sqrt(Q2)+0.5d0*(Sqrt(Q2)/qT)**0.35d0/Sqrt(Q2)
-        rho=qT/Sqrt(Q2)
-    ! Second case: Q is greater than qT -> the width of the peak needs to be corrected
-    else
-        delta=qT/Sqrt(Q2)
-        rho=qT/Sqrt(Q2)+qT/(Sqrt(Q2)/qT)**(0.18d0)/2.5d0
-    end if
-    ! Some auxiliary variables to shorten expressions
-    atan_rho=atan(rho)
+    !!! parameters of the change of variables p=cc*sinh(vm*sin(u)).
+    !!! cc is the typical position of the peak in p (it influences only the precision, not the result)
+    cc=sqrt(Mwidth*(Mwidth+qT))
+    vm=asinh(sqrt(Q2)/cc)
 
 #if INTEGRATION_MODE==1
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-!!!   Addaptive implementations of the integral for computing observables
+!!!   Adaptive implementations of the integral for computing observables
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    ! First version, integral over theta (0,pi), then over alpha (0,pi/2)
-    ! KPC_DYconv=Integrate_SA(Integrand_forAlpha,0._dp,piHalf,toleranceINT)
-
-    ! Second version, integral over theta (0,pi), then over omega (-1,1)
-    KPC_DYconv=Integrate_GK(Integrand_forOmega,-1._dp,1._dp,toleranceINT)
+    KPC_DYconv=Integrate_GK(Integrand_forU,0._dp,piHalf,toleranceINT)
 
 #elif INTEGRATION_MODE==2
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !!!   Fixed-number of points implementations of the integral for fitting KPCs
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    KPC_DYconv=Integrate_K15(Integrand_forOmega,-1._dp,1._dp)
+    KPC_DYconv=Integrate_G20(Integrand_forU,0._dp,piHalf)
 #endif
 
-   if(ISNAN(KPC_DYconv) .or. KPC_DYconv>1d32) then
+   if(ISNAN(KPC_DYconv) .or. abs(KPC_DYconv)>1d32) then
    write(*,*) ErrorString('DY structure function evaluated to '//numToStr(KPC_DYconv),moduleName)
    write(*,*) 'x1,x2=',x1,x2,' process=',proc1
    write(*,*) 'Q2=',Q2,'qT_in=',qT_in,'mu=',mu
@@ -418,143 +410,90 @@ function KPC_DYconv(Q2,qT_in,x1,x2,mu,proc1)
 
 contains
 
-!!!! This is integral over Theta over integral over Alpha
-function Integrand_forTheta(theta)
-    real(dp)::Integrand_forTheta
-    real(dp),intent(in)::theta
+!!! The integral over p in (0,Q) is peaked at small p, and has (integrable) singularity 1/sqrt(Q2-p2) at p=Q.
+!!! Both are cured by the change of variables
+!!!     p=cc*sinh(vm*sin(u)),  u in (0,pi/2),  cc=sqrt(M(M+qT)),  vm=arcsinh(Q/cc)
+!!! where M~1GeV is the typical width of TMD. sinh resolves the small-p region, and
+!!! sin(u) removes the singularity: cos(u)/sqrt(Q2-p2) is finite at u->pi/2
+function Integrand_forU(u)
+    real(dp)::Integrand_forU
+    real(dp),intent(in)::u
 
-    Integrand_forTheta=INT_overALPHA(Q2,tau2,deltaT,x1,x2,mu,proc1,theta)
+    real(dp)::p,p2,v,rootPQ !!!! convenient variables
 
-end function Integrand_forTheta
+    v=vm*sin(u)
+    p=cc*sinh(v)
+    p2=p**2
+    rootPQ=sqrt(qT2+p2)
 
-!!!! This is integral over Alpha over integral over Theta
-function Integrand_forAlpha(alpha)
-    real(dp)::Integrand_forAlpha
-    real(dp),intent(in)::alpha
+    Integrand_forU=vm*sqrt(cc**2+p2)*cos(u)/rootPQ/sqrt(Q2-p2)*INT_overNU(Q2,tau2,qT,qT2,x1,x2,mu,proc1,p2,rootPQ)
 
-    Integrand_forAlpha=INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,alpha)
-    !write(*,"('{',F16.12,',',F16.8,'},')") alpha,Integrand_forAlpha
-
-end function Integrand_forAlpha
-
-!!! Integral over omega with a special change of variables that resolves the peak observed in alpha.
-!!! NOTE: The implemented change of variables is the following:
-!!! omega = arctan[rho*pi*(alpha-delta)/(alpha*(pi-4*delta)+pi*delta)]/arctan[rho], where delta is the
-!!! position of the peak and rho is its width.
-!!! In addition, omega lies in [-1,1], and satisfies that omega = 0 <--> alpha = delta, meaning that,
-!!! after the change of variables the peak ends up roughly centered.
-!!! ATTENTION: The position and the width of the peak are, respectively and approximately, delta = qT/Q and rho = qT/Q,
-!!! but depending on the relation between Q and qT, one of them needs to be slightly corrected.
-!!! After running many tests, we identified two different cases (see below in the code).
-function Integrand_forOmega(omega)
-    real(dp) :: Integrand_forOmega
-    real(dp), intent(in) :: omega
-    real(dp) :: tan_o,jacobian
-    real(dp) :: alpha,denom
-
-    !! delta, pho,atan_rho depends on global kinematics (Q and qT, so they are computed before calls)
-    tan_o=tan(omega*atan_rho)
-    denom=(pi*rho+(4*delta-pi)*tan_o)
-
-    ! Alpha as a function of omega
-    alpha=pi*delta*(rho+tan_o)/denom
-
-    ! Jacobian
-    jacobian=2*pi*(pi-2*delta)*delta*rho*atan_rho*(1+tan_o**2)/denom**2
-
-    Integrand_forOmega = jacobian*INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,alpha)
-
-end function Integrand_forOmega
+end function Integrand_forU
 
 end function KPC_DYconv
 
 
-!!! the integral over alpha at given theta
-function INT_overALPHA(Q2,tau2,deltaT,x1,x2,mu,proc1,theta)
-    real(dp),intent(in)::Q2,tau2,deltaT,x1,x2,mu,theta
+!!! the integral over nu in (0,pi) at given p
+!!! p2=p^2, rootPQ=sqrt(p^2+qT^2)
+function INT_overNU(Q2,tau2,qT,qT2,x1,x2,mu,proc1,p2,rootPQ)
+    real(dp),intent(in)::Q2,tau2,qT,qT2,x1,x2,mu,p2,rootPQ
     integer,intent(in),dimension(1:3)::proc1
-    real(dp)::INT_overALPHA
-
-    INT_overALPHA=Integrate_GK(Integrand_forALPHA,0._dp,piHalf,toleranceINT)
-
-contains
-
-function Integrand_forALPHA(alpha)
-    real(dp)::Integrand_forALPHA
-    real(dp),intent(in)::alpha
-    real(dp)::S,Lam,xi1,xi2,K1,K2,sinA,cT
-
-    cT=cos(theta)
-    sinA=sin(alpha)
-    S=Sqrt(deltaT)*sinA*cT
-    Lam=(1-deltaT)*(1-sinA*sinA)
-
-    xi1=x1/2*(1+S+sqrt(Lam))
-    xi2=x2/2*(1-S+sqrt(Lam))
-    K1=tau2/4*((1+S)**2-Lam)
-    K2=tau2/4*((1-S)**2-Lam)
-
-    !!!! Some times K1 and K2 became too close to zero... and turns negative
-    if(K1<toleranceGEN) K1=toleranceGEN
-    if(K2<toleranceGEN) K2=toleranceGEN
-
-    !!! it is devided by 2 (instead of 4), because the integral over cos(theta) is over (0,pi).
-    Integrand_forALPHA=TMD_pair(Q2,xi1,xi2,K1,K2,mu,proc1)*DY_KERNEL(Q2,tau2,tau2-Q2,S,Lam,sinA,cT,alpha,theta,proc1(3))*sinA
-end function Integrand_forALPHA
-
-end function INT_overALPHA
-
-!!! the integral over theta at given alpha
-function INT_overTHETA(Q2,tau2,deltaT,x1,x2,mu,proc1,alpha)
-    real(dp),intent(in)::Q2,tau2,deltaT,x1,x2,mu,alpha
-    integer,intent(in),dimension(1:3)::proc1
-    real(dp)::INT_overTHETA
-
-    real(dp):: Lam,cosFactorInS,sA
-
-    sA=sin(alpha)
-    cosFactorInS=Sqrt(deltaT)*sA
-    Lam=(1-deltaT)*(1-sA*sA)
+    real(dp)::INT_overNU
 
 #if INTEGRATION_MODE==1
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !!!   Adaptive/Recommended for computing observables
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    !INT_overTHETA=Integrate_SA(Integrand_forTHETA,0._dp,pi,toleranceINT)
-    INT_overTHETA=Integrate_GK(Integrand_forTHETA,0._dp,pi,toleranceINT)
+    !!!! the tolerance is smaller than for the outer integral,
+    !!!! otherwise the error of the inner integral can spoil the convergence of the outer one.
+    INT_overNU=Integrate_GK(Integrand_forNU,0._dp,pi,toleranceINT/10)
 
 #elif INTEGRATION_MODE==2
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !!!   Recommended implementations of the integral for fitting KPCs
 !!! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    INT_overTHETA=Integrate_K15(Integrand_forTHETA,0._dp,pi)
+    !!!! the integrand depends only on cos(nu), i.e. it is periodic and symmetric.
+    !!!! For such functions equally spaced points converge exponentially (better than Gauss or Simpson).
+    !!!! With less than ~10 points the angular structure functions lose precision
+    INT_overNU=Integrate_Periodic(Integrand_forNU,0._dp,pi,11)
 #endif
 
 contains
 
-function Integrand_forTHETA(theta)
-    real(dp)::Integrand_forTHETA
-    real(dp),intent(in)::theta
-    real(dp)::S,xi1,xi2,K1,K2,cosT
+function Integrand_forNU(nu)
+    real(dp)::Integrand_forNU
+    real(dp),intent(in)::nu
+    real(dp)::xi1,xi2,K1,K2,cNU,sqrtLam,qT2Sin,sA2,sAcT
 
-    cosT=cos(theta)
-    S=cosFactorInS*cosT
+    cNU=cos(nu)
+    qT2Sin=qT2*(1-cNU**2)
+    sqrtLam=sqrt((Q2-p2)*(Q2+qT2Sin))/tau2
 
-    xi1=x1/2*(1+S+sqrt(Lam))
-    xi2=x2/2*(1-S+sqrt(Lam))
-    K1=tau2/4*((1+S)**2-Lam)
-    K2=tau2/4*((1-S)**2-Lam)
+    !!!! momentum fractions of TMDs
+    xi1=x1/2*(1+qT*rootPQ*cNU/tau2+sqrtLam)
+    xi2=x2/2*(1-qT*rootPQ*cNU/tau2+sqrtLam)
+    !!!! K1 and K2 are k1^2 and k2^2. They are protected from being too close to zero
+    K1=(rootPQ+qT*cNU)**2/4
+    K2=(rootPQ-qT*cNU)**2/4
+
+    !!! variables for the kernel, see DY_KERNEL
+    !!! sA2=sin(\alpha)^2
+    sA2=(rootPQ*cNU)**2/tau2+p2*(1-cNU**2)/Q2
+    !!! sAcT=sin(\alpha)\cos(theta)
+    sAcT=rootPQ*cNU/sqrt(tau2)
 
     !!!! Some times K1 and K2 became too close to zero... and turns negative
     if(K1<toleranceGEN) K1=toleranceGEN
     if(K2<toleranceGEN) K2=toleranceGEN
 
-    !!! it is divided by 2 (instead of 4), because the integral over cos(theta) is over (0,pi).
-    Integrand_forTHETA=TMD_pair(Q2,xi1,xi2,K1,K2,mu,proc1)*DY_KERNEL(Q2,tau2,tau2-Q2,S,Lam,sA,cosT,alpha,theta,proc1(3))*sA
+    !!! the common factor 1/2 is cancelled, because the integral over nu is over (0,pi) instead of (0,2pi).
+    Integrand_forNU=(p2+qT2Sin)/sqrt(Q2+qT2Sin)&
+        *TMD_pair(Q2,xi1,xi2,K1,K2,mu,proc1)&
+        *DY_KERNEL(Q2,qT2,sA2,sAcT,proc1(3))
 
-end function Integrand_forTHETA
+end function Integrand_forNU
 
-end function INT_overTHETA
+end function INT_overNU
 
 
 !!!--------------------------------------------------------------------------------------------------

@@ -9,7 +9,10 @@
 !       S5: 5-point Simpsons
 !       SN: N-point Simpsons (N=even)
 !       SA: Adaptive Simpsons
+!       Integrate_Periodic: midpoint trapezoid with N points (N>1)
+!       G3: 3-point Gauss (only for estimations)
 !       G7: 7-point Gauss
+!       G20: 20-point Gauss
 !       K15: 15-point Kronrod
 !       GK: Adaptive Gauss Kronrod 7/15
 !
@@ -28,8 +31,8 @@ INCLUDE 'Tables/G7K15.f90'
 INCLUDE 'Tables/G20K41.f90'
 INCLUDE 'Tables/K21.f90'
 
-public::Integrate_S5,Integrate_SN,Integrate_SA,Integrate_SA_2D
-public::Integrate_G3,Integrate_G7,Integrate_K15,Integrate_K21,Integrate_K41,Integrate_GK,Integrate_GK2041
+public::Integrate_S5,Integrate_SN,Integrate_SA,Integrate_SA_2D,Integrate_Periodic
+public::Integrate_G3,Integrate_G7,Integrate_G20,Integrate_K15,Integrate_K21,Integrate_K41,Integrate_GK,Integrate_GK2041
 public::Integrate_GK_array5
 public::Integrate2D_Stroud35_55,Integrate2D_Stroud35_56
 
@@ -122,6 +125,32 @@ function Integrate_SN(f,xMin,xMax,N)
     
 end function Integrate_SN
 
+!------------------------------------------- Midpoint --------------------------------------------
+!!! Midpoint rule with N equally spaced points
+!!! ATTENTION: it is accurate only for periodic functions integrated over the period
+!!! (or over half of the period, if the function is symmetric), e.g. for functions of cos(x) at (0,pi)
+!!! Basically, it is a midpoint trapezoid rule, but for integral with cos(x) error drops better than h^2
+!!! f::  function of 1 variable
+!!! xMin, and xMax boundaries of the integral. xMax>xMin !!
+!!! N>1 always
+function Integrate_Periodic(f,xMin,xMax,N)
+    procedure(func_1D)::f
+    real(dp)::Integrate_Periodic
+    real(dp),intent(in)::xMin,xMax
+    integer,intent(in)::N
+    real(dp)::delta,inter
+    integer::i
+
+    delta=(xMax-xMin)/N
+
+    inter=0._dp
+    do i=1,N
+        inter=inter+f(xMin+(i-0.5_dp)*delta)
+    end do
+
+    Integrate_Periodic=delta*inter
+
+end function Integrate_Periodic
 
 !------------------------------------------- SA --------------------------------------------
 
@@ -296,6 +325,31 @@ function Integrate_G7(f,xMin,xMax)
     Integrate_G7=delta*inter
     
 end function Integrate_G7
+
+!------------------------------------------- G7 --------------------------------------------
+
+!!! Gauss-Legendre 20-points
+!!! f::  function of 1 variable
+!!! xMin, and xMax boundaries of the integral. xMax>xMin !!
+function Integrate_G20(f,xMin,xMax)
+    procedure(func_1D)::f
+    real(dp)::Integrate_G20
+    real(dp),intent(in)::xMin,xMax
+    real(dp)::delta,av,inter
+    integer::i
+
+    delta=(xMax-xMin)/2._dp
+    av=(xMax+xMin)/2._dp
+
+    inter=0._dp
+    do i=1,20
+        !!! Wi_g20 is given at the nodes of K41, the even ones are the nodes of G20
+        inter=inter+Wi_g20(2*i)*f(Xi_g20(i)*delta+av)
+    end do
+
+    Integrate_G20=delta*inter
+
+end function Integrate_G20
 
 !------------------------------------------- K15 --------------------------------------------
 

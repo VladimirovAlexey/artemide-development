@@ -16,7 +16,7 @@
 !          no cuts  (p+p used instead of p+Cu: only timing/regression matters)   (15 bins)
 !   Total: 47 bins
 !
-!   NP parameters: uTMDPDF SV19 replica 0 (same as Tests/TMDX_DY).
+!   NP parameters: ART25-like set for TMDR and uTMDPDF (see NP_TMDR, NP_uTMDPDF below).
 !
 !   INI file Tests/TMDF_KPC/test_KPC.atmde must have:
 !     *4  *F  *p1 = T    (uTMDPDF kT-grid)
@@ -27,6 +27,9 @@
 !     - if the reference file does not exist, it is created from the current run;
 !     - otherwise the current run is compared with the reference;
 !     - command-line argument "ref" forces overwriting the reference.
+!   The reference is valid only for the model and NP parameters it was computed with.
+!   After changing them, regenerate it with INTEGRATION_MODE=1 (adaptive) in src/TMDF_KPC.f90,
+!   and then compare the other integration modes with it.
 !
 !   Compile and run from the artemide root directory:
 !     make program TARGET=Tests/TMDF_KPC/test_KPC_xSec_DY.f90
@@ -48,11 +51,13 @@ character(*), parameter :: prefix  = 'Tests/TMDF_KPC/'
 character(*), parameter :: reffile = 'Tests/TMDF_KPC/test_KPC_xSec_DY_ref.dat'
 character(*), parameter :: outfile = 'Tests/TMDF_KPC/test_KPC_xSec_DY.out'
 
-!---- NP parameters (uTMDPDF SV19 replica 0; same as Tests/TMDX_DY) ----
-real(dp), parameter :: NP(12) = [ &
-    0.874245_dp, 0.913883_dp, 0.991563_dp, 6.05412_dp,  &
-    0.353908_dp, 46.6064_dp,  0.115161_dp, 1.53235_dp,  &
-    1.31966_dp,  0.434833_dp, 0.0_dp,      0.0_dp       ]
+!---- NP parameters (ART25-like models of TMDR and uTMDPDF; must be updated if src/Model changes) ----
+real(dp), parameter :: NP_TMDR(4) = [ &
+    1.2_dp, 0.0774868_dp, 0.0282233_dp, 0.236881_dp ]
+real(dp), parameter :: NP_uTMDPDF(12) = [ &
+    0.655258_dp, 0.330587_dp, 0.614791_dp,  5.53932_dp, &
+    44.5678_dp,  0.83603_dp,  0.0383789_dp, 7.37422_dp, &
+    0.0_dp,      1.0_dp,      0.0_dp,       0.04_dp     ]
 
 !=======================================================================
 ! Set A: ATLAS-8TeV-like
@@ -129,7 +134,8 @@ nThreads = 1
 
 !---- setting NP parameters (this also builds the TMD grids) ----
 call Clock(t_tmp)
-call artemide_SetNPparameters_uTMDPDF(NP)
+call artemide_SetNPparameters_TMDR(NP_TMDR)
+call artemide_SetNPparameters_uTMDPDF(NP_uTMDPDF)
 call Clock(t_grid)
 t_grid = t_grid - t_tmp
 
@@ -263,7 +269,7 @@ subroutine PrintHeader()
     call OutLine(repeat('=',110))
     call OutLine('  test_KPC_xSec_DY: DY cross-sections with KPC, full bin integration, one xSec_DY_List call')
     call OutLine('  A: ATLAS-8TeV-like Z (cuts)   B: LHCb-13TeV-like Z (cuts)   C: E288-like 39 GeV (no cuts)')
-    call OutLine('  NP: uTMDPDF SV19 rep.0')
+    call OutLine('  NP: ART25-like')
     write(ln,'(2X,"bins: ",I0,"   OpenMP threads: ",I0)') NTOT, nThreads
     call OutLine(trim(ln))
     if(doCompare) then
